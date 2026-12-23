@@ -881,9 +881,21 @@ class MainActivity : android.app.Activity() {
         panel.addView(navigation)
         panel.addView(legend)
         panel.addView(grid, LinearLayout.LayoutParams(-1, -2))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setPadding(8, 8, 8, 8)
+            addView(panel, ScrollView.LayoutParams(-1, -2))
+        }
         val dialog = AlertDialog.Builder(this).setTitle("تقویم شمسی و مناسبت‌ها")
-            .setView(ScrollView(this).apply { addView(panel) })
+            .setView(scroll)
             .setPositiveButton("بستن", null).create()
+        dialog.setOnShowListener {
+            dialog.window?.setLayout(
+                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.MATCH_PARENT
+            )
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
+        }
         fun renderMonth() {
             grid.removeAllViews()
             monthTitle.text = "${jalaliMonths[shownMonth - 1]} $shownYear"
