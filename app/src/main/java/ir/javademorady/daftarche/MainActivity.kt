@@ -12,6 +12,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Typeface
 import android.graphics.Color
+import java.util.Calendar
 
 private data class Note(
     val id: Long, val title: String, val body: String, val category: String,
