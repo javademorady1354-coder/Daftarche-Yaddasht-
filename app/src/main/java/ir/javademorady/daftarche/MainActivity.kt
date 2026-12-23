@@ -13,6 +13,13 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Typeface
 import android.graphics.Color
+import android.content.Intent
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.util.Calendar
 
 private data class CalendarEvent(val month: Int, val day: Int, val title: String, val type: String)
@@ -74,6 +81,71 @@ private class NotesDb(context: android.content.Context) :
     }
     fun deleteThought(id: Long) { writableDatabase.delete("thoughts", "id=? AND locked=0", arrayOf(id.toString())) }
     fun setThoughtLocked(id: Long, locked: Boolean) { writableDatabase.execSQL("UPDATE thoughts SET locked=? WHERE id=?", arrayOf(if (locked) 1 else 0, id)) }
+
+    fun exportBackup(): String {
+        val root = JSONObject()
+        root.put("format", "daftarche-backup")
+        root.put("version", 1)
+        val noteArray = JSONArray()
+        readableDatabase.rawQuery("SELECT * FROM notes ORDER BY id", null).use { c ->
+            while (c.moveToNext()) {
+                noteArray.put(JSONObject().apply {
+                    put("id", c.getLong(0)); put("title", c.getString(1)); put("body", c.getString(2))
+                    put("category", c.getString(3)); put("tags", c.getString(4))
+                    put("createdAt", c.getLong(5)); put("updatedAt", c.getLong(6)); put("locked", c.getInt(7) == 1)
+                })
+            }
+        }
+        val thoughtArray = JSONArray()
+        readableDatabase.rawQuery("SELECT * FROM thoughts ORDER BY id", null).use { c ->
+            while (c.moveToNext()) {
+                thoughtArray.put(JSONObject().apply {
+                    put("id", c.getLong(0)); put("title", c.getString(1)); put("body", c.getString(2))
+                    put("category", c.getString(3)); put("createdAt", c.getLong(4))
+                    put("updatedAt", c.getLong(5)); put("locked", c.getInt(6) == 1)
+                })
+            }
+        }
+        root.put("notes", noteArray)
+        root.put("thoughts", thoughtArray)
+        return root.toString(2)
+    }
+
+    fun restoreBackup(json: String) {
+        val root = JSONObject(json)
+        require(root.optString("format") == "daftarche-backup") { "فایل انتخاب‌شده پشتیبان دفترچه یادداشت نیست." }
+        val noteArray = root.optJSONArray("notes") ?: JSONArray()
+        val thoughtArray = root.optJSONArray("thoughts") ?: JSONArray()
+        writableDatabase.beginTransaction()
+        try {
+            writableDatabase.delete("notes", null, null)
+            writableDatabase.delete("thoughts", null, null)
+            for (i in 0 until noteArray.length()) {
+                val item = noteArray.getJSONObject(i)
+                val values = ContentValues().apply {
+                    put("id", item.getLong("id")); put("title", item.optString("title"))
+                    put("body", item.optString("body")); put("category", item.optString("category", "شخصی"))
+                    put("tags", item.optString("tags")); put("created_at", item.optLong("createdAt"))
+                    put("updated_at", item.optLong("updatedAt")); put("locked", if (item.optBoolean("locked")) 1 else 0)
+                }
+                writableDatabase.insertOrThrow("notes", null, values)
+            }
+            for (i in 0 until thoughtArray.length()) {
+                val item = thoughtArray.getJSONObject(i)
+                val values = ContentValues().apply {
+                    put("id", item.getLong("id")); put("title", item.optString("title"))
+                    put("body", item.optString("body")); put("category", item.optString("category", "ایده"))
+                    put("created_at", item.optLong("createdAt")); put("updated_at", item.optLong("updatedAt"))
+                    put("locked", if (item.optBoolean("locked")) 1 else 0)
+                }
+                writableDatabase.insertOrThrow("thoughts", null, values)
+            }
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
+
     fun allThoughts(query: String = "", category: String = "همه"): List<Thought> {
         val out = mutableListOf<Thought>()
         val sql = StringBuilder("SELECT * FROM thoughts WHERE 1=1")
@@ -125,6 +197,8 @@ private class NotesDb(context: android.content.Context) :
 
 class MainActivity : android.app.Activity() {
     private lateinit var db: NotesDb
+    private val CREATE_BACKUP_REQUEST = 701
+    private val RESTORE_BACKUP_REQUEST = 702
     private lateinit var list: LinearLayout
     private lateinit var countLabel: TextView
     private lateinit var search: EditText
@@ -219,6 +293,10 @@ class MainActivity : android.app.Activity() {
             text = "دفتر اندیشه‌ها"
             setOnClickListener { showThoughts() }
         }
+        val backupButton = Button(this).apply {
+            text = "پشتیبان‌گیری و بازیابی"
+            setOnClickListener { showBackupOptions() }
+        }
         val add = Button(this).apply {
             text = "＋ یادداشت تازه"
             textSize = 16f; setTextColor(Color.WHITE)
@@ -240,6 +318,7 @@ class MainActivity : android.app.Activity() {
         root.addView(events, LinearLayout.LayoutParams(-1, 48))
         root.addView(searchEvents, LinearLayout.LayoutParams(-1, 48))
         root.addView(thoughtsButton, LinearLayout.LayoutParams(-1, 48))
+        root.addView(backupButton, LinearLayout.LayoutParams(-1, 48))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -250,6 +329,64 @@ class MainActivity : android.app.Activity() {
             override fun afterTextChanged(s: Editable?) {}
         })
         refresh()
+    }
+
+
+    private fun showBackupOptions() {
+        AlertDialog.Builder(this)
+            .setTitle("پشتیبان‌گیری و بازیابی")
+            .setItems(arrayOf("ذخیره فایل پشتیبان", "بازیابی از فایل پشتیبان")) { _, which ->
+                if (which == 0) {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, "daftarche-backup.json")
+                    }
+                    startActivityForResult(intent, CREATE_BACKUP_REQUEST)
+                } else {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                    }
+                    startActivityForResult(intent, RESTORE_BACKUP_REQUEST)
+                }
+            }.setNegativeButton("انصراف", null).show()
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            if (requestCode == CREATE_BACKUP_REQUEST) {
+                contentResolver.openOutputStream(uri)?.use { stream ->
+                    OutputStreamWriter(stream, Charsets.UTF_8).use { writer ->
+                        writer.write(db.exportBackup())
+                    }
+                } ?: throw IllegalStateException("امکان نوشتن فایل وجود ندارد.")
+                Toast.makeText(this, "فایل پشتیبان ذخیره شد.", Toast.LENGTH_LONG).show()
+            } else if (requestCode == RESTORE_BACKUP_REQUEST) {
+                val json = contentResolver.openInputStream(uri)?.use { stream ->
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
+                } ?: throw IllegalStateException("امکان خواندن فایل وجود ندارد.")
+                AlertDialog.Builder(this)
+                    .setTitle("تأیید بازیابی")
+                    .setMessage("با بازیابی، یادداشت‌ها و اندیشه‌های فعلی جایگزین محتوای فایل پشتیبان می‌شوند. پیش از ادامه، از اطلاعات فعلی نسخه پشتیبان بگیرید. ادامه می‌دهید؟")
+                    .setNegativeButton("انصراف", null)
+                    .setPositiveButton("بازیابی") { _, _ ->
+                        try {
+                            db.restoreBackup(json)
+                            refresh()
+                            Toast.makeText(this, "بازیابی با موفقیت انجام شد.", Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this, "فایل پشتیبان معتبر نیست: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }.show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "عملیات انجام نشد: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showThoughts() {
