@@ -742,6 +742,37 @@ class MainActivity : android.app.Activity() {
         CalendarEvent(12,29,"روز ملی شدن صنعت نفت ایران","ملی و تاریخی")
     )
 
+    // Lunar occasions are calculated for each Jalali year instead of being
+    // stored on a fixed Solar Hijri date.
+    private fun calendarEventsForJalaliYear(year: Int): List<CalendarEvent> {
+        val events = calendarEvents.toMutableList()
+        val scan = Calendar.getInstance().apply {
+            set(year + 621, Calendar.MARCH, 1, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        repeat(410) {
+            val lunar = android.icu.util.IslamicCalendar().apply {
+                timeInMillis = scan.timeInMillis
+            }
+            if (lunar.get(android.icu.util.Calendar.MONTH) == 6 &&
+                lunar.get(android.icu.util.Calendar.DAY_OF_MONTH) == 13) {
+                val parts = persianDate(scan.timeInMillis)
+                    .substringAfter("، ").trim().split(Regex("\\s+"))
+                val day = parts.getOrNull(0)?.toIntOrNull()
+                val month = jalaliMonths.indexOf(parts.getOrNull(1)) + 1
+                if (day != null && month in 1..12) {
+                    events.add(CalendarEvent(
+                        month, day,
+                        "ولادت باسعادت حضرت علی علیه‌السلام (۱۳ رجب)",
+                        "مذهبی"
+                    ))
+                }
+            }
+            scan.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return events
+    }
+
     private fun findGregorianDate(jy: Int, jm: Int, jd: Int): Long? {
     if (jm !in 1..12 || jd !in 1..31) return null
     val scan = Calendar.getInstance().apply {
@@ -776,7 +807,7 @@ class MainActivity : android.app.Activity() {
             setPadding(16, 12, 16, 12)
             background = roundedPanel(Color.WHITE, 14, Color.rgb(155, 180, 185))
         }
-        val types = listOf("همه دسته‌ها") + calendarEvents.map { it.type }.distinct()
+        val types = listOf("همه دسته‌ها") + calendarEventsForJalaliYear(currentJalaliYear()).map { it.type }.distinct()
         val filter = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types)
         }
@@ -796,7 +827,7 @@ class MainActivity : android.app.Activity() {
                 .replace('ي','ی').replace('ك','ک')
             val selectedType = filter.selectedItem?.toString() ?: "همه دسته‌ها"
             val year = currentJalaliYear()
-            val matches = calendarEvents.filter { event ->
+            val matches = calendarEventsForJalaliYear(year).filter { event ->
                 val title = event.title.replace('ي','ی').replace('ك','ک')
                 val monthName = jalaliMonths[event.month - 1]
                 val searchable = "${event.title} ${event.type} ${event.day} $monthName $year"
@@ -959,13 +990,14 @@ class MainActivity : android.app.Activity() {
                 findGregorianDate(shownYear, 12, 30) != null -> 30
                 else -> 29
             }
+            val yearEvents = calendarEventsForJalaliYear(shownYear)
             for (week in 0 until 6) {
                 val cells = (0 until 7).map { column ->
                     val day = week * 7 + column - offset + 1
                     if (day !in 1..days) {
                         makeCell("", 52, Color.WHITE, Color.DKGRAY, false)
                     } else {
-                        val dayEvents = calendarEvents.filter { it.month == shownMonth && it.day == day }
+                        val dayEvents = yearEvents.filter { it.month == shownMonth && it.day == day }
                         val isToday = shownYear == todayYear && shownMonth == todayMonth && day == todayDay
                         makeCell(
                             if (dayEvents.isEmpty()) day.toString() else "$day ★",
