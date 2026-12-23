@@ -307,7 +307,7 @@ class MainActivity : android.app.Activity() {
             setPadding(16, 8, 16, 8)
         }
         val query = EditText(this).apply {
-            hint = "نام مناسبت یا بخشی از آن را بنویسید"
+            hint = "جستجو در نام، دسته، روز و ماه مناسبت"
             setSingleLine(true)
         }
         val types = listOf("همه دسته‌ها") + calendarEvents.map { it.type }.distinct()
@@ -329,9 +329,13 @@ class MainActivity : android.app.Activity() {
             val q = query.text.toString().trim()
                 .replace('ي','ی').replace('ك','ک')
             val selectedType = filter.selectedItem?.toString() ?: "همه دسته‌ها"
+            val year = currentJalaliYear()
             val matches = calendarEvents.filter { event ->
                 val title = event.title.replace('ي','ی').replace('ك','ک')
-                (q.isBlank() || title.contains(q, ignoreCase = true)) &&
+                val monthName = jalaliMonths[event.month - 1]
+                val searchable = "${event.title} ${event.type} ${event.day} $monthName $year"
+                    .replace('ي','ی').replace('ك','ک')
+                (q.isBlank() || searchable.contains(q, ignoreCase = true)) &&
                     (selectedType == "همه دسته‌ها" || event.type == selectedType)
             }
             if (matches.isEmpty()) {
@@ -352,6 +356,7 @@ class MainActivity : android.app.Activity() {
                     text = "★ ${event.title}\n$dateText  •  ${event.type}"
                     textSize = 15f
                     setTextColor(Color.rgb(32,75,92))
+                    highlightSearch(this, event.title, q)
                     setPadding(12, 14, 12, 14)
                     setBackgroundColor(Color.WHITE)
                     setOnClickListener {
