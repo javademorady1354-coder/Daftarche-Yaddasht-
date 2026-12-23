@@ -949,20 +949,12 @@ class MainActivity : android.app.Activity() {
             }
             val firstCal = Calendar.getInstance().apply { timeInMillis = first }
             val offset = firstCal.get(Calendar.DAY_OF_WEEK) % 7
-            val nextMonth = if (shownMonth == 12) findGregorianDate(shownYear + 1, 1, 1)
-                else findGregorianDate(shownYear, shownMonth + 1, 1)
-            val days = if (nextMonth != null) {
-                val nextCal = Calendar.getInstance().apply { timeInMillis = nextMonth }
-                val firstDayCal = Calendar.getInstance().apply { timeInMillis = first }
-                ((nextCal.get(Calendar.YEAR) - firstDayCal.get(Calendar.YEAR)) * 12 +
-                    (nextCal.get(Calendar.MONTH) - firstDayCal.get(Calendar.MONTH))).let {
-                    val millis = nextMonth - first
-                    if (it == 1) (millis / 86400000L).toInt().coerceIn(28, 31)
-                    else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
-                }
-            } else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
-
-            val totalCells = 42
+            val days = when {
+                shownMonth <= 6 -> 31
+                shownMonth <= 11 -> 30
+                findGregorianDate(shownYear, 12, 30) != null -> 30
+                else -> 29
+            }
             for (week in 0 until 6) {
                 val cells = (0 until 7).map { column ->
                     val day = week * 7 + column - offset + 1
