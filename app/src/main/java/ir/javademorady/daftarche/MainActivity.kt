@@ -75,8 +75,11 @@ class MainActivity : android.app.Activity() {
     private lateinit var countLabel: TextView
     private lateinit var search: EditText
     private lateinit var category: Spinner
+    private lateinit var searchMode: Spinner
     private var currentCategory = "همه"
-    private val categories = listOf("همه", "شخصی", "کاری", "آموزشی", "ایده‌ها", "روزانه", "خانواده", "متفرقه")\n    private val searchModes = listOf("همه موارد", "عنوان", "متن یادداشت", "دسته‌بندی", "برچسب")
+    private var currentSearchMode = "همه موارد"
+    private val categories = listOf("همه", "شخصی", "کاری", "آموزشی", "ایده‌ها", "روزانه", "خانواده", "متفرقه")
+    private val searchModes = listOf("همه موارد", "عنوان", "متن یادداشت", "دسته‌بندی", "برچسب")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,7 +144,8 @@ class MainActivity : android.app.Activity() {
         root.addView(header)
         root.addView(subtitle)
         root.addView(search, LinearLayout.LayoutParams(-1, 52))
-        root.addView(category, LinearLayout.LayoutParams(-1, 48))\n        root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
+        root.addView(category, LinearLayout.LayoutParams(-1, 48))
+        root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -227,7 +231,8 @@ class MainActivity : android.app.Activity() {
                 elevation = 2f
             }
             val title = TextView(this).apply {
-                text = note.title.ifBlank { "بدون عنوان" }\n                highlightSearch(this, text.toString(), search.text?.toString() ?: "")
+                text = note.title.ifBlank { "بدون عنوان" }
+                highlightSearch(this, text.toString(), search.text?.toString() ?: "")
                 textSize = 18f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(32, 75, 92))
             }
