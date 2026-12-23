@@ -163,6 +163,10 @@ class MainActivity : android.app.Activity() {
         dateFilters.addView(toDateButton, LinearLayout.LayoutParams(0, -2, 1f))
         dateFilters.addView(clearDates, LinearLayout.LayoutParams(0, -2, 1f))
         val events = Button(this).apply { text = "تقویم مناسبت‌های ملی و تاریخی"; setOnClickListener { showEventsCalendar() } }
+        val searchEvents = Button(this).apply {
+            text = "جستجو در مناسبت‌ها"
+            setOnClickListener { showEventSearch() }
+        }
         val add = Button(this).apply {
             text = "＋ یادداشت تازه"
             textSize = 16f; setTextColor(Color.WHITE)
@@ -182,6 +186,7 @@ class MainActivity : android.app.Activity() {
         root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
         root.addView(dateFilters, LinearLayout.LayoutParams(-1, 48))
         root.addView(events, LinearLayout.LayoutParams(-1, 48))
+        root.addView(searchEvents, LinearLayout.LayoutParams(-1, 48))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -294,6 +299,89 @@ class MainActivity : android.app.Activity() {
             scan.add(Calendar.DAY_OF_MONTH, 1)
         }
         return null
+    }
+
+    private fun showEventSearch() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 8, 16, 8)
+        }
+        val query = EditText(this).apply {
+            hint = "نام مناسبت یا بخشی از آن را بنویسید"
+            setSingleLine(true)
+        }
+        val types = listOf("همه دسته‌ها") + calendarEvents.map { it.type }.distinct()
+        val filter = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types)
+        }
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val resultScroll = ScrollView(this).apply { addView(results) }
+        panel.addView(query)
+        panel.addView(filter)
+        panel.addView(resultScroll, LinearLayout.LayoutParams(-1, 420))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("جستجوی مناسبت‌ها")
+            .setView(panel)
+            .setPositiveButton("بستن", null)
+            .create()
+        fun render() {
+            results.removeAllViews()
+            val q = query.text.toString().trim()
+                .replace('ي','ی').replace('ك','ک')
+            val selectedType = filter.selectedItem?.toString() ?: "همه دسته‌ها"
+            val matches = calendarEvents.filter { event ->
+                val title = event.title.replace('ي','ی').replace('ك','ک')
+                (q.isBlank() || title.contains(q, ignoreCase = true)) &&
+                    (selectedType == "همه دسته‌ها" || event.type == selectedType)
+            }
+            if (matches.isEmpty()) {
+                results.addView(TextView(this).apply {
+                    text = "مناسبتی با این عبارت پیدا نشد."
+                    gravity = Gravity.CENTER
+                    setPadding(12, 24, 12, 24)
+                })
+                return
+            }
+            matches.forEach { event ->
+                val date = findGregorianDate(
+                    currentJalaliYear(), event.month, event.day
+                )
+                val dateText = if (date != null) persianDate(date)
+                    else "${event.day} ${jalaliMonths[event.month - 1]} ${currentJalaliYear()}"
+                val item = TextView(this).apply {
+                    text = "★ ${event.title}\n$dateText  •  ${event.type}"
+                    textSize = 15f
+                    setTextColor(Color.rgb(32,75,92))
+                    setPadding(12, 14, 12, 14)
+                    setBackgroundColor(Color.WHITE)
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(event.title)
+                            .setMessage("$dateText\nدسته: ${event.type}")
+                            .setPositiveButton("بستن", null)
+                            .show()
+                    }
+                }
+                val params = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }
+                results.addView(item, params)
+            }
+        }
+        query.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        filter.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
+        render()
+        dialog.show()
+    }
+
+    private fun currentJalaliYear(): Int {
+        val parts = persianDate(System.currentTimeMillis()).substringAfter("، ").split(" ")
+        return parts.getOrNull(2)?.toIntOrNull() ?: 1405
     }
 
     private fun showEventsCalendar() {
