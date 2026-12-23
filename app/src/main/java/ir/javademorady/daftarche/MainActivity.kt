@@ -629,7 +629,8 @@ class MainActivity : android.app.Activity() {
                 displayedValues = labels; wrapSelectorWheel = true
                 descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
             }
-        val yearPicker = picker(year - 10, year + 10, year)
+        // Broad historical and future range; not limited to +/-10 years.
+        val yearPicker = picker(1, 3000, year).apply { wrapSelectorWheel = false }
         val monthPicker = picker(1, 12, month, jalaliMonths.toTypedArray())
         val dayPicker = picker(1, 31, day)
         panel.addView(dayPicker, LinearLayout.LayoutParams(0, 190, 1f))
