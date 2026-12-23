@@ -242,19 +242,28 @@ class MainActivity : android.app.Activity() {
         val header = TextView(this).apply {
             text = "دفترچه یادداشت"
             textSize = 25f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(32, 75, 92)); gravity = Gravity.CENTER
-            setPadding(8, 12, 8, 4)
+            setTextColor(Color.rgb(24, 76, 91)); gravity = Gravity.CENTER
+            setPadding(12, 16, 12, 8)
+            background = roundedPanel(Color.rgb(224, 242, 240), 22)
         }
         val subtitle = TextView(this).apply {
             text = "یادداشت‌هایت را ثبت کن، مرتب کن و سریع پیدا کن"
             textSize = 13f; gravity = Gravity.CENTER
-            setTextColor(Color.DKGRAY); setPadding(4, 0, 4, 14)
+            setTextColor(Color.rgb(83, 101, 111)); setPadding(4, 0, 4, 10)
+        }
+        val todayLabel = TextView(this).apply {
+            text = "امروز  •  " + persianDate(System.currentTimeMillis())
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(24, 91, 87))
+            setPadding(12, 9, 12, 9)
+            background = roundedPanel(Color.rgb(232, 246, 242), 18)
         }
         search = EditText(this).apply {
             hint = "جستجو در عنوان، متن، موضوع و برچسب…"
             textSize = 15f; setSingleLine(true)
-            setPadding(14, 8, 14, 8)
-            setBackgroundColor(Color.WHITE)
+            setPadding(16, 8, 16, 8)
+            background = roundedPanel(Color.WHITE, 16, Color.rgb(220, 230, 232))
         }
         category = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
@@ -325,6 +334,11 @@ class MainActivity : android.app.Activity() {
         val scroll = ScrollView(this).apply { addView(list) }
         root.addView(header)
         root.addView(subtitle)
+        root.addView(todayLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        listOf(fromDateButton, toDateButton, clearDates, events, searchEvents, thoughtsButton, backupButton).forEach {
+            styleActionButton(it, false)
+        }
+        styleActionButton(add, true)
         root.addView(search, LinearLayout.LayoutParams(-1, 52))
         root.addView(category, LinearLayout.LayoutParams(-1, 48))
         root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
@@ -345,6 +359,28 @@ class MainActivity : android.app.Activity() {
         refresh()
     }
 
+
+    private fun roundedPanel(fill: Int, radiusDp: Int, stroke: Int? = null): android.graphics.drawable.GradientDrawable {
+        return android.graphics.drawable.GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radiusDp * resources.displayMetrics.density
+            if (stroke != null) setStroke((1 * resources.displayMetrics.density).toInt().coerceAtLeast(1), stroke)
+        }
+    }
+
+    private fun styleActionButton(button: Button, primary: Boolean) {
+        button.isAllCaps = false
+        button.textSize = if (primary) 16f else 13f
+        button.typeface = if (primary) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        button.setTextColor(if (primary) Color.WHITE else Color.rgb(34, 82, 94))
+        button.background = roundedPanel(
+            if (primary) Color.rgb(29, 112, 119) else Color.rgb(231, 241, 242),
+            if (primary) 18 else 14,
+            if (primary) null else Color.rgb(211, 227, 228)
+        )
+        button.elevation = 2f
+        button.minHeight = if (primary) 52 else 46
+    }
 
     private fun createReminderChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -570,7 +606,7 @@ class MainActivity : android.app.Activity() {
         val gDays = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
         var jy = if (gy > 1600) 979 else 0
         val baseYear = if (gy > 1600) gy - 1600 else gy - 621
-        val gy2 = if (gm > 2) gy + 1 else gy
+        val gy2 = if (gm > 2) baseYear + 1 else baseYear
         var days = 365 * baseYear + (gy2 + 3) / 4 - (gy2 + 99) / 100 +
             (gy2 + 399) / 400 - 80 + gd + gDays[gm - 1]
         jy += 33 * (days / 12053).toInt()
@@ -731,6 +767,9 @@ class MainActivity : android.app.Activity() {
 
     private fun showEventsCalendar() {
         val nowText = persianDate(System.currentTimeMillis()).substringAfter("، ").split(" ")
+        val todayDay = nowText.getOrNull(0)?.toIntOrNull() ?: -1
+        val todayMonth = jalaliMonths.indexOf(nowText.getOrNull(1)) + 1
+        val todayYear = nowText.getOrNull(2)?.toIntOrNull() ?: 1405
         var shownMonth = (jalaliMonths.indexOf(nowText.getOrNull(1)) + 1).coerceIn(1, 12)
         var shownYear = nowText.getOrNull(2)?.toIntOrNull() ?: 1405
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 8, 12, 8) }
@@ -781,10 +820,15 @@ class MainActivity : android.app.Activity() {
             for (day in 1..days) {
                 val dayEvents = calendarEvents.filter { it.month == shownMonth && it.day == day }
                 val cell = TextView(this).apply {
-                    text = if (dayEvents.isEmpty()) day.toString() else "$day ★"
+                    val isToday = shownYear == todayYear && shownMonth == todayMonth && day == todayDay
+                    text = if (isToday) "● $day" else if (dayEvents.isEmpty()) day.toString() else "$day ★"
                     gravity = Gravity.CENTER; textSize = 14f
-                    setTextColor(if (dayEvents.isEmpty()) Color.DKGRAY else Color.rgb(170,75,25))
-                    setBackgroundColor(if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255,239,214))
+                    typeface = if (isToday) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(if (isToday) Color.WHITE else if (dayEvents.isEmpty()) Color.rgb(55,70,78) else Color.rgb(170,75,25))
+                    background = roundedPanel(
+                        if (isToday) Color.rgb(32, 105, 117) else if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255,239,214),
+                        12
+                    )
                     setPadding(2,8,2,8)
                     setOnClickListener {
                         val detail = if (dayEvents.isEmpty()) "برای این روز مناسبتی در فهرست ثبت نشده است."
