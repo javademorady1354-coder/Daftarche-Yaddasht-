@@ -199,17 +199,17 @@ private class NotesDb(context: android.content.Context) :
             ))
         }
         if (query.isBlank()) return out
-        val fields = when (mode) {
-            "عنوان" -> listOf<Note.() -> String>({ title })
-            "متن یادداشت" -> listOf({ body })
-            "دسته‌بندی" -> listOf({ category })
-            "برچسب" -> listOf({ tags })
-            else -> listOf({ title }, { body }, { category }, { tags })
+        val fields: List<(Note) -> String> = when (mode) {
+            "عنوان" -> listOf({ note -> note.title })
+            "متن یادداشت" -> listOf({ note -> note.body })
+            "دسته‌بندی" -> listOf({ note -> note.category })
+            "برچسب" -> listOf({ note -> note.tags })
+            else -> listOf({ note -> note.title }, { note -> note.body }, { note -> note.category }, { note -> note.tags })
         }
         val terms = query.split(Regex("\\s+")).map { normalizeSearchText(it) }.filter { it.isNotBlank() }
         return out.filter { note ->
-            val searchable = fields.map { it(note) }.joinToString(" ") { normalizeSearchText(it) }
-            terms.all { searchable.contains(it) }
+            val searchable = fields.map { field -> normalizeSearchText(field(note)) }.joinToString(" ")
+            terms.all { term -> searchable.contains(term) }
         }
     }
 }
