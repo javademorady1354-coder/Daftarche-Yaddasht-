@@ -42,8 +42,10 @@ private class NotesDb(context: android.content.Context) :
         )""")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) createThoughtsTable(db)
-        if (oldVersion < 3) {
+        if (oldVersion < 2) {
+            createThoughtsTable(db)
+            db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+        } else if (oldVersion < 3) {
             db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE thoughts ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
         }
