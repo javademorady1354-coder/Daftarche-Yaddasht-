@@ -172,6 +172,17 @@ private class NotesDb(context: android.content.Context) :
         }
         return out
     }
+    private fun normalizeSearchText(value: String): String {
+        return value.lowercase()
+            .replace('ي', 'ی').replace('ى', 'ی')
+            .replace('ك', 'ک').replace('ۀ', 'ه').replace('ة', 'ه')
+            .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace("ـ", "")
+            .replace(Regex("[\\u200C\\u200F\\u202A-\\u202E]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
     fun all(query: String = "", category: String = "همه", mode: String = "همه موارد",
              fromDate: Long? = null, toDateExclusive: Long? = null) : List<Note> {
         val out = mutableListOf<Note>()
@@ -180,19 +191,6 @@ private class NotesDb(context: android.content.Context) :
         if (category != "همه") { sql.append(" AND category=?"); args.add(category) }
         if (fromDate != null) { sql.append(" AND updated_at>=?"); args.add(fromDate.toString()) }
         if (toDateExclusive != null) { sql.append(" AND updated_at<?"); args.add(toDateExclusive.toString()) }
-        if (query.isNotBlank()) {
-            val fields = when (mode) {
-                "عنوان" -> listOf("title")
-                "متن یادداشت" -> listOf("body")
-                "دسته‌بندی" -> listOf("category")
-                "برچسب" -> listOf("tags")
-                else -> listOf("title", "body", "category", "tags")
-            }
-            val clauses = fields.joinToString(" OR ") { "REPLACE(REPLACE($it,'ي','ی'),'ك','ک') LIKE ?" }
-            sql.append(" AND ($clauses)")
-            val q = "%${query.trim().replace('ي','ی').replace('ك','ک')}%"
-            repeat(fields.size) { args.add(q) }
-        }
         sql.append(" ORDER BY updated_at DESC")
         readableDatabase.rawQuery(sql.toString(), args.toTypedArray()).use { c ->
             while (c.moveToNext()) out.add(Note(
@@ -200,7 +198,19 @@ private class NotesDb(context: android.content.Context) :
                 c.getString(4), c.getLong(5), c.getLong(6), c.getInt(7) == 1, if (c.isNull(8)) null else c.getLong(8)
             ))
         }
-        return out
+        if (query.isBlank()) return out
+        val fields = when (mode) {
+            "عنوان" -> listOf<Note.() -> String>({ title })
+            "متن یادداشت" -> listOf({ body })
+            "دسته‌بندی" -> listOf({ category })
+            "برچسب" -> listOf({ tags })
+            else -> listOf({ title }, { body }, { category }, { tags })
+        }
+        val terms = query.split(Regex("\\s+")).map { normalizeSearchText(it) }.filter { it.isNotBlank() }
+        return out.filter { note ->
+            val searchable = fields.map { it(note) }.joinToString(" ") { normalizeSearchText(it) }
+            terms.all { searchable.contains(it) }
+        }
     }
 }
 
@@ -260,13 +270,19 @@ class MainActivity : android.app.Activity() {
             background = roundedPanel(Color.rgb(232, 246, 242), 18)
         }
         search = EditText(this).apply {
-            hint = "جستجو در عنوان، متن، موضوع و برچسب…"
-            textSize = 16f; setSingleLine(true)
-            setTextColor(Color.rgb(25, 45, 54)); setHintTextColor(Color.rgb(105, 120, 128))
+            hint = "جستجو در عنوان، متن، دسته‌بندی و برچسب‌ها"
+            textSize = 15f
+            setSingleLine(true)
+            maxLines = 1
+            isHorizontalScrollBarEnabled = false
+            setTextColor(Color.rgb(20, 42, 52))
+            setHintTextColor(Color.rgb(92, 111, 120))
             includeFontPadding = true
             gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
-            setPadding(18, 12, 18, 12)
-            background = roundedPanel(Color.WHITE, 16, Color.rgb(155, 180, 185))
+            setPadding(16, 8, 16, 8)
+            background = roundedPanel(Color.WHITE, 16, Color.rgb(80, 139, 148))
+            minimumHeight = (54 * resources.displayMetrics.density).toInt()
+            contentDescription = "جستجوی یادداشت‌ها"
         }
         category = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
@@ -342,15 +358,35 @@ class MainActivity : android.app.Activity() {
             styleActionButton(it, false)
         }
         styleActionButton(add, true)
-        root.addView(search, LinearLayout.LayoutParams(-1, 52))
+        root.addView(search, LinearLayout.LayoutParams(-1, (58 * resources.displayMetrics.density).toInt()).apply { bottomMargin = 6 })
         root.addView(category, LinearLayout.LayoutParams(-1, 48))
         root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
         root.addView(dateFilters, LinearLayout.LayoutParams(-1, 48))
-        root.addView(events, LinearLayout.LayoutParams(-1, 48))
-        root.addView(searchEvents, LinearLayout.LayoutParams(-1, 48))
-        root.addView(thoughtsButton, LinearLayout.LayoutParams(-1, 48))
-        root.addView(backupButton, LinearLayout.LayoutParams(-1, 48))
-        root.addView(add, LinearLayout.LayoutParams(-1, 52))
+        val topicsGrid = android.widget.GridLayout(this).apply {
+            columnCount = 2
+            rowCount = 2
+            useDefaultMargins = false
+            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
+            setPadding(0, 6, 0, 6)
+        }
+        val topicCards = listOf(events, searchEvents, thoughtsButton, backupButton)
+        topicCards.forEachIndexed { index, button ->
+            button.textSize = 13f
+            button.maxLines = 2
+            button.minHeight = (76 * resources.displayMetrics.density).toInt()
+            button.setPadding(8, 8, 8, 8)
+            val lp = android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(index / 2, 1f),
+                android.widget.GridLayout.spec(index % 2, 1f)
+            ).apply {
+                width = 0
+                height = (78 * resources.displayMetrics.density).toInt()
+                setMargins(5, 5, 5, 5)
+            }
+            topicsGrid.addView(button, lp)
+        }
+        root.addView(topicsGrid, LinearLayout.LayoutParams(-1, -2))
+        root.addView(add, LinearLayout.LayoutParams(-1, 54))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
