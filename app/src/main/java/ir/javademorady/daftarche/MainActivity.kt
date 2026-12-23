@@ -902,7 +902,8 @@ class MainActivity : android.app.Activity() {
         }
         val tags = EditText(this).apply { hint = "برچسب‌ها (با ویرگول جدا کن)"; setText(note?.tags ?: "") }
         selectedReminderAt = note?.reminderAt
-        val reminderButton = Button(this).apply {
+        lateinit var reminderButton: Button
+        reminderButton = Button(this).apply {
             text = if (selectedReminderAt == null) "تنظیم یادآوری" else "تغییر زمان یادآوری"
             setOnClickListener {
                 val initial = Calendar.getInstance().apply { if (selectedReminderAt != null) timeInMillis = selectedReminderAt!! }
