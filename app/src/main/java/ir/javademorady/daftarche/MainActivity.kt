@@ -22,16 +22,28 @@ private data class Note(
     val tags: String, val createdAt: Long, val updatedAt: Long
 )
 
+private data class Thought(val id: Long, val title: String, val body: String, val category: String, val createdAt: Long, val updatedAt: Long)
+
 private class NotesDb(context: android.content.Context) :
-    SQLiteOpenHelper(context, "daftarche.db", null, 1) {
+    SQLiteOpenHelper(context, "daftarche.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE notes(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL, body TEXT NOT NULL, category TEXT NOT NULL,
             tags TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
         )""")
+        createThoughtsTable(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    private fun createThoughtsTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS thoughts(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL, body TEXT NOT NULL, category TEXT NOT NULL,
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+        )""")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createThoughtsTable(db)
+    }
     fun save(id: Long?, title: String, body: String, category: String, tags: String) {
         val now = System.currentTimeMillis()
         val values = ContentValues().apply {
@@ -43,6 +55,34 @@ private class NotesDb(context: android.content.Context) :
         else writableDatabase.update("notes", values, "id=?", arrayOf(id.toString()))
     }
     fun delete(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
+    fun saveThought(id: Long?, title: String, body: String, category: String) {
+        val now = System.currentTimeMillis()
+        val values = ContentValues().apply {
+            put("title", title); put("body", body); put("category", category)
+            put("updated_at", now)
+            if (id == null) put("created_at", now)
+        }
+        if (id == null) writableDatabase.insert("thoughts", null, values)
+        else writableDatabase.update("thoughts", values, "id=?", arrayOf(id.toString()))
+    }
+    fun deleteThought(id: Long) { writableDatabase.delete("thoughts", "id=?", arrayOf(id.toString())) }
+    fun allThoughts(query: String = "", category: String = "همه"): List<Thought> {
+        val out = mutableListOf<Thought>()
+        val sql = StringBuilder("SELECT * FROM thoughts WHERE 1=1")
+        val args = mutableListOf<String>()
+        if (category != "همه") { sql.append(" AND category=?"); args.add(category) }
+        if (query.isNotBlank()) {
+            sql.append(" AND (title LIKE ? OR body LIKE ? OR category LIKE ?)")
+            val q = "%${query.trim()}%"
+            repeat(3) { args.add(q) }
+        }
+        sql.append(" ORDER BY updated_at DESC")
+        readableDatabase.rawQuery(sql.toString(), args.toTypedArray()).use { c ->
+            while (c.moveToNext()) out.add(Thought(c.getLong(0), c.getString(1), c.getString(2),
+                c.getString(3), c.getLong(4), c.getLong(5)))
+        }
+        return out
+    }
     fun all(query: String = "", category: String = "همه", mode: String = "همه موارد",
              fromDate: Long? = null, toDateExclusive: Long? = null) : List<Note> {
         val out = mutableListOf<Note>()
@@ -167,6 +207,10 @@ class MainActivity : android.app.Activity() {
             text = "جستجو در مناسبت‌ها"
             setOnClickListener { showEventSearch() }
         }
+        val thoughtsButton = Button(this).apply {
+            text = "دفتر اندیشه‌ها"
+            setOnClickListener { showThoughts() }
+        }
         val add = Button(this).apply {
             text = "＋ یادداشت تازه"
             textSize = 16f; setTextColor(Color.WHITE)
@@ -187,6 +231,7 @@ class MainActivity : android.app.Activity() {
         root.addView(dateFilters, LinearLayout.LayoutParams(-1, 48))
         root.addView(events, LinearLayout.LayoutParams(-1, 48))
         root.addView(searchEvents, LinearLayout.LayoutParams(-1, 48))
+        root.addView(thoughtsButton, LinearLayout.LayoutParams(-1, 48))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -197,6 +242,96 @@ class MainActivity : android.app.Activity() {
             override fun afterTextChanged(s: Editable?) {}
         })
         refresh()
+    }
+
+    private fun showThoughts() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 8, 12, 8) }
+        val query = EditText(this).apply { hint = "جستجو در عنوان، متن و دسته اندیشه"; setSingleLine(true) }
+        val types = listOf("همه", "ایده", "پرسش", "تأمل", "هدف", "تصمیم", "الهام")
+        val filter = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, types)
+        }
+        val add = Button(this).apply { text = "＋ ثبت اندیشه تازه" }
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(results) }
+        panel.addView(query); panel.addView(filter); panel.addView(add)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 390))
+        val dialog = AlertDialog.Builder(this).setTitle("دفتر اندیشه‌ها")
+            .setView(panel).setPositiveButton("بستن", null).create()
+        fun render() {
+            results.removeAllViews()
+            val thoughts = db.allThoughts(query.text.toString(), filter.selectedItem?.toString() ?: "همه")
+            if (thoughts.isEmpty()) {
+                results.addView(TextView(this).apply {
+                    text = "هنوز اندیشه‌ای ثبت نشده است. می‌توانی ایده‌ها، پرسش‌ها و تصمیم‌هایت را اینجا نگه داری."
+                    textSize = 14f; gravity = Gravity.CENTER; setPadding(12, 28, 12, 28)
+                })
+            }
+            thoughts.forEach { thought ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(14, 12, 14, 12)
+                    setBackgroundColor(Color.WHITE); elevation = 2f
+                }
+                card.addView(TextView(this).apply {
+                    text = thought.title.ifBlank { "اندیشه بدون عنوان" }; textSize = 17f
+                    typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(32,75,92))
+                })
+                card.addView(TextView(this).apply {
+                    text = thought.body.take(180); textSize = 14f
+                    setTextColor(Color.DKGRAY); setPadding(0,6,0,4)
+                })
+                card.addView(TextView(this).apply {
+                    text = "${thought.category}  •  ${persianDate(thought.updatedAt)}"
+                    textSize = 11f; setTextColor(Color.GRAY)
+                })
+                card.setOnClickListener { editThought(thought); render() }
+                card.setOnLongClickListener {
+                    AlertDialog.Builder(this).setTitle("حذف اندیشه")
+                        .setMessage("این نوشته حذف شود؟")
+                        .setNegativeButton("انصراف", null)
+                        .setPositiveButton("حذف") { _, _ -> db.deleteThought(thought.id); render() }.show()
+                    true
+                }
+                results.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 9 })
+            }
+        }
+        add.setOnClickListener { editThought(null); render() }
+        query.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        filter.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
+        render()
+        dialog.show()
+    }
+
+    private fun editThought(thought: Thought?) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 8, 18, 4) }
+        val title = EditText(this).apply { hint = "عنوان اندیشه"; setText(thought?.title ?: "") }
+        val body = EditText(this).apply {
+            hint = "اندیشه، ایده یا پرسش خود را بنویس…"; minLines = 6; gravity = Gravity.TOP
+            setText(thought?.body ?: "")
+        }
+        val kinds = listOf("ایده", "پرسش", "تأمل", "هدف", "تصمیم", "الهام")
+        val category = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, kinds)
+            setSelection(kinds.indexOf(thought?.category ?: "ایده").coerceAtLeast(0))
+        }
+        panel.addView(title); panel.addView(category); panel.addView(body)
+        AlertDialog.Builder(this).setTitle(if (thought == null) "اندیشه تازه" else "ویرایش اندیشه")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val t = title.text.toString().trim()
+                val b = body.text.toString().trim()
+                if (t.isNotBlank() || b.isNotBlank()) {
+                    db.saveThought(thought?.id, t, b, category.selectedItem.toString())
+                } else Toast.makeText(this, "عنوان یا متن اندیشه را وارد کن", Toast.LENGTH_SHORT).show()
+            }.show()
     }
 
     private fun chooseDate(isStart: Boolean) {
