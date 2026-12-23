@@ -39,15 +39,23 @@ private class NotesDb(context: android.content.Context) :
         else writableDatabase.update("notes", values, "id=?", arrayOf(id.toString()))
     }
     fun delete(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
-    fun all(query: String = "", category: String = "همه") : List<Note> {
+    fun all(query: String = "", category: String = "همه", mode: String = "همه موارد") : List<Note> {
         val out = mutableListOf<Note>()
         val sql = StringBuilder("SELECT * FROM notes WHERE 1=1")
         val args = mutableListOf<String>()
         if (category != "همه") { sql.append(" AND category=?"); args.add(category) }
         if (query.isNotBlank()) {
-            sql.append(" AND (title LIKE ? OR body LIKE ? OR category LIKE ? OR tags LIKE ?)")
-            val q = "%${query.trim()}%"
-            repeat(4) { args.add(q) }
+            val fields = when (mode) {
+                "عنوان" -> listOf("title")
+                "متن یادداشت" -> listOf("body")
+                "دسته‌بندی" -> listOf("category")
+                "برچسب" -> listOf("tags")
+                else -> listOf("title", "body", "category", "tags")
+            }
+            val clauses = fields.joinToString(" OR ") { "REPLACE(REPLACE($it,'ي','ی'),'ك','ک') LIKE ?" }
+            sql.append(" AND ($clauses)")
+            val q = "%${query.trim().replace('ي','ی').replace('ك','ک')}%"
+            repeat(fields.size) { args.add(q) }
         }
         sql.append(" ORDER BY updated_at DESC")
         readableDatabase.rawQuery(sql.toString(), args.toTypedArray()).use { c ->
@@ -67,7 +75,7 @@ class MainActivity : android.app.Activity() {
     private lateinit var search: EditText
     private lateinit var category: Spinner
     private var currentCategory = "همه"
-    private val categories = listOf("همه", "شخصی", "کاری", "آموزشی", "ایده‌ها", "روزانه", "خانواده", "متفرقه")
+    private val categories = listOf("همه", "شخصی", "کاری", "آموزشی", "ایده‌ها", "روزانه", "خانواده", "متفرقه")\n    private val searchModes = listOf("همه موارد", "عنوان", "متن یادداشت", "دسته‌بندی", "برچسب")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +115,16 @@ class MainActivity : android.app.Activity() {
                 }
             }
         }
+        searchMode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, searchModes)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    currentSearchMode = searchModes[position]
+                    refresh()
+                }
+            }
+        }
         val add = Button(this).apply {
             text = "＋ یادداشت تازه"
             textSize = 16f; setTextColor(Color.WHITE)
@@ -122,7 +140,7 @@ class MainActivity : android.app.Activity() {
         root.addView(header)
         root.addView(subtitle)
         root.addView(search, LinearLayout.LayoutParams(-1, 52))
-        root.addView(category, LinearLayout.LayoutParams(-1, 48))
+        root.addView(category, LinearLayout.LayoutParams(-1, 48))\n        root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -169,10 +187,26 @@ class MainActivity : android.app.Activity() {
         return "$weekday، $jd ${months[jm - 1]} $jy"
     }
 
+
+    private fun highlightSearch(view: TextView, source: String, query: String) {
+        if (query.isBlank()) return
+        val normalizedSource = source.replace('ي', 'ی').replace('ك', 'ک')
+        val normalizedQuery = query.trim().replace('ي', 'ی').replace('ك', 'ک')
+        val index = normalizedSource.indexOf(normalizedQuery, ignoreCase = true)
+        if (index >= 0 && index + normalizedQuery.length <= source.length) {
+            val styled = android.text.SpannableString(source)
+            styled.setSpan(android.text.style.BackgroundColorSpan(Color.rgb(255, 231, 153)),
+                index, index + normalizedQuery.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styled.setSpan(android.text.style.ForegroundColorSpan(Color.rgb(75, 55, 0)),
+                index, index + normalizedQuery.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            view.text = styled
+        }
+    }
+
     private fun refresh() {
         if (!::list.isInitialized) return
         list.removeAllViews()
-        val notes = db.all(search.text?.toString() ?: "", currentCategory)
+        val notes = db.all(search.text?.toString() ?: "", currentCategory, currentSearchMode)
         countLabel.text = "${notes.size} یادداشت"
         if (notes.isEmpty()) {
             val empty = TextView(this).apply {
@@ -192,7 +226,7 @@ class MainActivity : android.app.Activity() {
                 elevation = 2f
             }
             val title = TextView(this).apply {
-                text = note.title.ifBlank { "بدون عنوان" }
+                text = note.title.ifBlank { "بدون عنوان" }\n                highlightSearch(this, text.toString(), search.text?.toString() ?: "")
                 textSize = 18f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(32, 75, 92))
             }
