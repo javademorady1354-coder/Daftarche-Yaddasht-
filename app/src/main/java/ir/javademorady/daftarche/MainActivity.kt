@@ -2,6 +2,14 @@ package ir.javademorady.daftarche
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -26,18 +34,18 @@ private data class CalendarEvent(val month: Int, val day: Int, val title: String
 
 private data class Note(
     val id: Long, val title: String, val body: String, val category: String,
-    val tags: String, val createdAt: Long, val updatedAt: Long, val locked: Boolean
+    val tags: String, val createdAt: Long, val updatedAt: Long, val locked: Boolean, val reminderAt: Long?
 )
 
 private data class Thought(val id: Long, val title: String, val body: String, val category: String, val createdAt: Long, val updatedAt: Long, val locked: Boolean)
 
 private class NotesDb(context: android.content.Context) :
-    SQLiteOpenHelper(context, "daftarche.db", null, 3) {
+    SQLiteOpenHelper(context, "daftarche.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE notes(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL, body TEXT NOT NULL, category TEXT NOT NULL,
-            tags TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, locked INTEGER NOT NULL DEFAULT 0
+            tags TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, locked INTEGER NOT NULL DEFAULT 0, reminder_at INTEGER
         )""")
         createThoughtsTable(db)
     }
@@ -56,16 +64,17 @@ private class NotesDb(context: android.content.Context) :
             db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE thoughts ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
         }
+        if (oldVersion < 4) db.execSQL("ALTER TABLE notes ADD COLUMN reminder_at INTEGER")
     }
-    fun save(id: Long?, title: String, body: String, category: String, tags: String) {
+    fun save(id: Long?, title: String, body: String, category: String, tags: String, reminderAt: Long?): Long {
         val now = System.currentTimeMillis()
         val values = ContentValues().apply {
             put("title", title); put("body", body); put("category", category)
-            put("tags", tags); put("updated_at", now)
+            put("tags", tags); put("updated_at", now); if (reminderAt == null) putNull("reminder_at") else put("reminder_at", reminderAt)
             if (id == null) put("created_at", now)
         }
-        if (id == null) writableDatabase.insert("notes", null, values)
-        else writableDatabase.update("notes", values, "id=?", arrayOf(id.toString()))
+        return if (id == null) writableDatabase.insert("notes", null, values)
+        else { writableDatabase.update("notes", values, "id=?", arrayOf(id.toString())); id }
     }
     fun delete(id: Long) { writableDatabase.delete("notes", "id=? AND locked=0", arrayOf(id.toString())) }
     fun setNoteLocked(id: Long, locked: Boolean) { writableDatabase.execSQL("UPDATE notes SET locked=? WHERE id=?", arrayOf(if (locked) 1 else 0, id)) }
@@ -92,7 +101,7 @@ private class NotesDb(context: android.content.Context) :
                 noteArray.put(JSONObject().apply {
                     put("id", c.getLong(0)); put("title", c.getString(1)); put("body", c.getString(2))
                     put("category", c.getString(3)); put("tags", c.getString(4))
-                    put("createdAt", c.getLong(5)); put("updatedAt", c.getLong(6)); put("locked", c.getInt(7) == 1)
+                    put("createdAt", c.getLong(5)); put("updatedAt", c.getLong(6)); put("locked", c.getInt(7) == 1); if (!c.isNull(8)) put("reminderAt", c.getLong(8))
                 })
             }
         }
@@ -126,7 +135,7 @@ private class NotesDb(context: android.content.Context) :
                     put("id", item.getLong("id")); put("title", item.optString("title"))
                     put("body", item.optString("body")); put("category", item.optString("category", "شخصی"))
                     put("tags", item.optString("tags")); put("created_at", item.optLong("createdAt"))
-                    put("updated_at", item.optLong("updatedAt")); put("locked", if (item.optBoolean("locked")) 1 else 0)
+                    put("updated_at", item.optLong("updatedAt")); put("locked", if (item.optBoolean("locked")) 1 else 0); if (item.has("reminderAt") && !item.isNull("reminderAt")) put("reminder_at", item.getLong("reminderAt"))
                 }
                 writableDatabase.insertOrThrow("notes", null, values)
             }
@@ -188,7 +197,7 @@ private class NotesDb(context: android.content.Context) :
         readableDatabase.rawQuery(sql.toString(), args.toTypedArray()).use { c ->
             while (c.moveToNext()) out.add(Note(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4), c.getLong(5), c.getLong(6), c.getInt(7) == 1
+                c.getString(4), c.getLong(5), c.getLong(6), c.getInt(7) == 1, if (c.isNull(8)) null else c.getLong(8)
             ))
         }
         return out
@@ -199,6 +208,7 @@ class MainActivity : android.app.Activity() {
     private lateinit var db: NotesDb
     private val CREATE_BACKUP_REQUEST = 701
     private val RESTORE_BACKUP_REQUEST = 702
+    private var selectedReminderAt: Long? = null
     private lateinit var list: LinearLayout
     private lateinit var countLabel: TextView
     private lateinit var search: EditText
@@ -216,6 +226,10 @@ class MainActivity : android.app.Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = NotesDb(this)
+        createReminderChannel()
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 803)
+        }
         window.statusBarColor = Color.rgb(32, 75, 92)
         window.navigationBarColor = Color.rgb(32, 75, 92)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -331,6 +345,26 @@ class MainActivity : android.app.Activity() {
         refresh()
     }
 
+
+    private fun createReminderChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel("daftarche_reminders", "یادآوری یادداشت‌ها", NotificationManager.IMPORTANCE_DEFAULT)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+    private fun reminderIntent(id: Long, title: String, body: String): PendingIntent {
+        val intent = Intent(this, ReminderReceiver::class.java).apply { putExtra("note_id", id); putExtra("title", title); putExtra("body", body) }
+        return PendingIntent.getBroadcast(this, id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+    private fun scheduleReminder(id: Long, title: String, body: String, at: Long) {
+        val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, reminderIntent(id, title, body))
+        Toast.makeText(this, "یادآوری تنظیم شد.", Toast.LENGTH_SHORT).show()
+    }
+    private fun cancelReminder(id: Long) {
+        val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
+        alarm.cancel(reminderIntent(id, "", ""))
+    }
 
     private fun showBackupOptions() {
         AlertDialog.Builder(this)
@@ -823,6 +857,10 @@ class MainActivity : android.app.Activity() {
                 textSize = 11f; setTextColor(Color.GRAY)
             }
             card.addView(title); card.addView(preview); card.addView(meta)
+            if (note.reminderAt != null) card.addView(TextView(this).apply {
+                text = "⏰ یادآوری: " + persianDate(note.reminderAt)
+                textSize = 11f; setTextColor(Color.rgb(160, 85, 20))
+            })
             card.addView(TextView(this).apply {
                 text = if (note.locked) "🔒 قفل‌شده" else "برای گزینه‌های بیشتر لمس طولانی کن"
                 textSize = 10f; setTextColor(Color.GRAY)
@@ -863,7 +901,23 @@ class MainActivity : android.app.Activity() {
             setSelection(idx.coerceAtLeast(0))
         }
         val tags = EditText(this).apply { hint = "برچسب‌ها (با ویرگول جدا کن)"; setText(note?.tags ?: "") }
+        selectedReminderAt = note?.reminderAt
+        val reminderButton = Button(this).apply {
+            text = if (selectedReminderAt == null) "تنظیم یادآوری" else "تغییر زمان یادآوری"
+            setOnClickListener {
+                val initial = Calendar.getInstance().apply { if (selectedReminderAt != null) timeInMillis = selectedReminderAt!! }
+                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                    TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                        val chosen = Calendar.getInstance().apply { set(year, month, day, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
+                        if (chosen.timeInMillis <= System.currentTimeMillis()) Toast.makeText(this@MainActivity, "زمان باید در آینده باشد.", Toast.LENGTH_SHORT).show()
+                        else { selectedReminderAt = chosen.timeInMillis; reminderButton.text = "یادآوری: " + persianDate(chosen.timeInMillis) }
+                    }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), true).show()
+                }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val clearReminder = Button(this).apply { text = "حذف یادآوری"; setOnClickListener { selectedReminderAt = null; reminderButton.text = "تنظیم یادآوری" } }
         panel.addView(title); panel.addView(body); panel.addView(cat); panel.addView(tags)
+        panel.addView(reminderButton); panel.addView(clearReminder)
         val scroll = ScrollView(this).apply { addView(panel) }
         AlertDialog.Builder(this)
             .setTitle(if (note == null) "یادداشت تازه" else "ویرایش یادداشت")
@@ -873,11 +927,25 @@ class MainActivity : android.app.Activity() {
                 val t = title.text.toString().trim()
                 val b = body.text.toString().trim()
                 if (t.isNotBlank() || b.isNotBlank()) {
-                    db.save(note?.id, t, b, cat.selectedItem.toString(), tags.text.toString().trim())
+                    val savedId = db.save(note?.id, t, b, cat.selectedItem.toString(), tags.text.toString().trim(), selectedReminderAt)
+                    if (selectedReminderAt != null) scheduleReminder(savedId, t.ifBlank { "یادآوری دفترچه یادداشت" }, b, selectedReminderAt!!)
+                    else cancelReminder(savedId)
                     refresh()
                 } else Toast.makeText(this, "عنوان یا متن یادداشت را وارد کن", Toast.LENGTH_SHORT).show()
             }.show()
     }
 
     override fun onDestroy() { db.close(); super.onDestroy() }
+}
+
+class ReminderReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: android.content.Context, intent: Intent) {
+        val title = intent.getStringExtra("title") ?: "یادآوری دفترچه یادداشت"
+        val body = intent.getStringExtra("body").orEmpty()
+        val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel("daftarche_reminders") == null) manager.createNotificationChannel(NotificationChannel("daftarche_reminders", "یادآوری یادداشت‌ها", NotificationManager.IMPORTANCE_DEFAULT))
+        val builder = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(context, "daftarche_reminders") else android.app.Notification.Builder(context)
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body.take(180)).setAutoCancel(true).build()
+        try { manager.notify(intent.getLongExtra("note_id", 0L).toInt(), notification) } catch (_: SecurityException) { }
+    }
 }
