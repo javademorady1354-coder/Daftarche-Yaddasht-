@@ -67,6 +67,7 @@ private class NotesDb(context: android.content.Context) :
 class MainActivity : android.app.Activity() {
     private lateinit var db: NotesDb
     private lateinit var list: LinearLayout
+    private lateinit var countLabel: TextView
     private lateinit var search: EditText
     private lateinit var category: Spinner
     private var currentCategory = "همه"
@@ -116,7 +117,7 @@ class MainActivity : android.app.Activity() {
             setBackgroundColor(Color.rgb(32, 105, 117))
             setOnClickListener { editNote(null) }
         }
-        val count = TextView(this).apply {
+        countLabel = TextView(this).apply {
             textSize = 13f; setTextColor(Color.GRAY); setPadding(4, 12, 4, 6)
             tag = "count"
         }
@@ -127,7 +128,7 @@ class MainActivity : android.app.Activity() {
         root.addView(search, LinearLayout.LayoutParams(-1, 52))
         root.addView(category, LinearLayout.LayoutParams(-1, 48))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
-        root.addView(count)
+        root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         search.addTextChangedListener(object : TextWatcher {
@@ -150,8 +151,7 @@ class MainActivity : android.app.Activity() {
         if (!::list.isInitialized) return
         list.removeAllViews()
         val notes = db.all(search.text?.toString() ?: "", currentCategory)
-        findViewById<View>(android.R.id.content).findViewWithTag<TextView>("count")?.text =
-            "${notes.size} یادداشت"
+        countLabel.text = "${notes.size} یادداشت"
         if (notes.isEmpty()) {
             val empty = TextView(this).apply {
                 text = if (search.text.isNullOrBlank()) "هنوز یادداشتی ثبت نشده است.\nاولین یادداشتت را بساز." else "نتیجه‌ای برای این جستجو پیدا نشد."
