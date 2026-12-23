@@ -742,25 +742,26 @@ class MainActivity : android.app.Activity() {
     )
 
     private fun findGregorianDate(jy: Int, jm: Int, jd: Int): Long? {
-        if (jm !in 1..12 || jd !in 1..31) return null
-        val scan = Calendar.getInstance().apply {
-            // Jalali year is approximately 621 years behind the Gregorian year.
-            set(jy + 621, Calendar.JANUARY, 1, 12, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        repeat(370) {
-            val parts = persianDate(scan.timeInMillis).substringAfter("، ").trim().split(Regex("\\s+"))
-            if (parts.size >= 3) {
-                val day = parts[0].toIntOrNull()
-                val month = jalaliMonths.indexOf(parts[1]) + 1
-                val year = parts[2].toIntOrNull()
-                if (day == jd && month == jm && year == jy) return scan.timeInMillis
-            }
-            scan.add(Calendar.DAY_OF_MONTH, 1)
-        }
-        return null
+    if (jm !in 1..12 || jd !in 1..31) return null
+    val scan = Calendar.getInstance().apply {
+        // A Jalali year starts around March 20/21; scan from March 1
+        // through early April of the following Gregorian year.
+        set(jy + 621, Calendar.MARCH, 1, 12, 0, 0)
+        set(Calendar.MILLISECOND, 0)
     }
-
+    repeat(410) {
+        val parts = persianDate(scan.timeInMillis)
+            .substringAfter("، ").trim().split(Regex("\\s+"))
+        if (parts.size >= 3) {
+            val day = parts[0].toIntOrNull()
+            val month = jalaliMonths.indexOf(parts[1]) + 1
+            val year = parts[2].toIntOrNull()
+            if (day == jd && month == jm && year == jy) return scan.timeInMillis
+        }
+        scan.add(Calendar.DAY_OF_MONTH, 1)
+    }
+    return null
+}
     private fun showEventSearch() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
