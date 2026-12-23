@@ -1,6 +1,7 @@
 package ir.javademorady.daftarche
 
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -40,11 +41,14 @@ private class NotesDb(context: android.content.Context) :
         else writableDatabase.update("notes", values, "id=?", arrayOf(id.toString()))
     }
     fun delete(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
-    fun all(query: String = "", category: String = "همه", mode: String = "همه موارد") : List<Note> {
+    fun all(query: String = "", category: String = "همه", mode: String = "همه موارد",
+             fromDate: Long? = null, toDateExclusive: Long? = null) : List<Note> {
         val out = mutableListOf<Note>()
         val sql = StringBuilder("SELECT * FROM notes WHERE 1=1")
         val args = mutableListOf<String>()
         if (category != "همه") { sql.append(" AND category=?"); args.add(category) }
+        if (fromDate != null) { sql.append(" AND updated_at>=?"); args.add(fromDate.toString()) }
+        if (toDateExclusive != null) { sql.append(" AND updated_at<?"); args.add(toDateExclusive.toString()) }
         if (query.isNotBlank()) {
             val fields = when (mode) {
                 "عنوان" -> listOf("title")
@@ -76,6 +80,10 @@ class MainActivity : android.app.Activity() {
     private lateinit var search: EditText
     private lateinit var category: Spinner
     private lateinit var searchMode: Spinner
+    private lateinit var fromDateButton: Button
+    private lateinit var toDateButton: Button
+    private var fromDate: Long? = null
+    private var toDateExclusive: Long? = null
     private var currentCategory = "همه"
     private var currentSearchMode = "همه موارد"
     private val categories = listOf("همه", "شخصی", "کاری", "آموزشی", "ایده‌ها", "روزانه", "خانواده", "متفرقه")
@@ -129,6 +137,29 @@ class MainActivity : android.app.Activity() {
                 }
             }
         }
+        val dateFilters = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fromDateButton = Button(this).apply {
+            text = "از تاریخ"
+            setOnClickListener { chooseDate(true) }
+        }
+        toDateButton = Button(this).apply {
+            text = "تا تاریخ"
+            setOnClickListener { chooseDate(false) }
+        }
+        val clearDates = Button(this).apply {
+            text = "پاک‌کردن"
+            setOnClickListener {
+                fromDate = null; toDateExclusive = null
+                fromDateButton.text = "از تاریخ"; toDateButton.text = "تا تاریخ"
+                refresh()
+            }
+        }
+        dateFilters.addView(fromDateButton, LinearLayout.LayoutParams(0, -2, 1f))
+        dateFilters.addView(toDateButton, LinearLayout.LayoutParams(0, -2, 1f))
+        dateFilters.addView(clearDates, LinearLayout.LayoutParams(0, -2, 1f))
         val add = Button(this).apply {
             text = "＋ یادداشت تازه"
             textSize = 16f; setTextColor(Color.WHITE)
@@ -146,6 +177,7 @@ class MainActivity : android.app.Activity() {
         root.addView(search, LinearLayout.LayoutParams(-1, 52))
         root.addView(category, LinearLayout.LayoutParams(-1, 48))
         root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
+        root.addView(dateFilters, LinearLayout.LayoutParams(-1, 48))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -156,6 +188,29 @@ class MainActivity : android.app.Activity() {
             override fun afterTextChanged(s: Editable?) {}
         })
         refresh()
+    }
+
+    private fun chooseDate(isStart: Boolean) {
+        val now = Calendar.getInstance()
+        val initial = (if (isStart) fromDate else toDateExclusive)?.let {
+            Calendar.getInstance().apply { timeInMillis = it }
+        } ?: now
+        DatePickerDialog(this, { _, year, month, day ->
+            val selected = Calendar.getInstance().apply {
+                set(year, month, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (!isStart) add(Calendar.DAY_OF_MONTH, 1)
+            }.timeInMillis
+            if (isStart) {
+                fromDate = selected
+                fromDateButton.text = "از: " + persianDate(selected)
+            } else {
+                toDateExclusive = selected
+                val shown = Calendar.getInstance().apply { timeInMillis = selected; add(Calendar.DAY_OF_MONTH, -1) }.timeInMillis
+                toDateButton.text = "تا: " + persianDate(shown)
+            }
+            refresh()
+        }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
     }
 
     private fun persianDate(time: Long): String {
@@ -211,7 +266,7 @@ class MainActivity : android.app.Activity() {
     private fun refresh() {
         if (!::list.isInitialized) return
         list.removeAllViews()
-        val notes = db.all(search.text?.toString() ?: "", currentCategory, currentSearchMode)
+        val notes = db.all(search.text?.toString() ?: "", currentCategory, currentSearchMode, fromDate, toDateExclusive)
         countLabel.text = "${notes.size} یادداشت"
         if (notes.isEmpty()) {
             val empty = TextView(this).apply {
