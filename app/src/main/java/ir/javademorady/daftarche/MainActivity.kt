@@ -261,9 +261,12 @@ class MainActivity : android.app.Activity() {
         }
         search = EditText(this).apply {
             hint = "جستجو در عنوان، متن، موضوع و برچسب…"
-            textSize = 15f; setSingleLine(true)
-            setPadding(16, 8, 16, 8)
-            background = roundedPanel(Color.WHITE, 16, Color.rgb(220, 230, 232))
+            textSize = 16f; setSingleLine(true)
+            setTextColor(Color.rgb(25, 45, 54)); setHintTextColor(Color.rgb(105, 120, 128))
+            includeFontPadding = true
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            setPadding(18, 12, 18, 12)
+            background = roundedPanel(Color.WHITE, 16, Color.rgb(155, 180, 185))
         }
         category = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
@@ -575,14 +578,58 @@ class MainActivity : android.app.Activity() {
             }.show()
     }
 
+    private fun showJalaliDatePicker(initialMillis: Long, onSelected: (Long) -> Unit) {
+        val parts = persianDate(initialMillis).substringAfter("، ").split(" ")
+        val day = parts.getOrNull(0)?.toIntOrNull() ?: 1
+        val month = (jalaliMonths.indexOf(parts.getOrNull(1)) + 1).coerceIn(1, 12)
+        val year = parts.getOrNull(2)?.toIntOrNull() ?: currentJalaliYear()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(12, 16, 12, 8)
+        }
+        fun picker(min: Int, max: Int, value: Int, labels: Array<String>? = null) =
+            NumberPicker(this).apply {
+                minValue = min; maxValue = max; this.value = value.coerceIn(min, max)
+                displayedValues = labels; wrapSelectorWheel = true
+                descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+            }
+        val yearPicker = picker(year - 10, year + 10, year)
+        val monthPicker = picker(1, 12, month, jalaliMonths.toTypedArray())
+        val dayPicker = picker(1, 31, day)
+        panel.addView(dayPicker, LinearLayout.LayoutParams(0, 190, 1f))
+        panel.addView(monthPicker, LinearLayout.LayoutParams(0, 190, 1.5f))
+        panel.addView(yearPicker, LinearLayout.LayoutParams(0, 190, 1f))
+        fun updateDays() {
+            val maxDay = when {
+                monthPicker.value <= 6 -> 31
+                monthPicker.value <= 11 -> 30
+                findGregorianDate(yearPicker.value, 12, 30) != null -> 30
+                else -> 29
+            }
+            dayPicker.maxValue = maxDay
+            if (dayPicker.value > maxDay) dayPicker.value = maxDay
+        }
+        monthPicker.setOnValueChangedListener { _, _, _ -> updateDays() }
+        yearPicker.setOnValueChangedListener { _, _, _ -> updateDays() }
+        updateDays()
+        AlertDialog.Builder(this).setTitle("انتخاب تاریخ شمسی").setView(panel)
+            .setNegativeButton("لغو", null)
+            .setPositiveButton("تأیید") { _, _ ->
+                val result = findGregorianDate(yearPicker.value, monthPicker.value, dayPicker.value)
+                if (result != null) onSelected(result)
+                else Toast.makeText(this, "این تاریخ معتبر نیست.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
     private fun chooseDate(isStart: Boolean) {
         val now = Calendar.getInstance()
         val initial = (if (isStart) fromDate else toDateExclusive)?.let {
             Calendar.getInstance().apply { timeInMillis = it }
         } ?: now
-        DatePickerDialog(this, { _, year, month, day ->
+        showJalaliDatePicker(initial.timeInMillis) { selectedDate ->
             val selected = Calendar.getInstance().apply {
-                set(year, month, day, 0, 0, 0)
+                timeInMillis = selectedDate
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
                 if (!isStart) add(Calendar.DAY_OF_MONTH, 1)
             }.timeInMillis
@@ -595,7 +642,7 @@ class MainActivity : android.app.Activity() {
                 toDateButton.text = "تا: " + persianDate(shown)
             }
             refresh()
-        }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
+        }
     }
 
     private fun persianDate(time: Long): String {
@@ -659,9 +706,8 @@ class MainActivity : android.app.Activity() {
     )
 
     private fun findGregorianDate(jy: Int, jm: Int, jd: Int): Long? {
-        val today = Calendar.getInstance()
         val scan = Calendar.getInstance().apply {
-            set(today.get(Calendar.YEAR) - 1, Calendar.JANUARY, 1, 12, 0, 0)
+            set(jy - 1, Calendar.JANUARY, 1, 12, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }
         repeat(1100) {
@@ -684,7 +730,11 @@ class MainActivity : android.app.Activity() {
         }
         val query = EditText(this).apply {
             hint = "جستجو در نام، دسته، روز و ماه مناسبت"
-            setSingleLine(true)
+            textSize = 16f; setSingleLine(true)
+            setTextColor(Color.rgb(25, 45, 54)); setHintTextColor(Color.rgb(105, 120, 128))
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            setPadding(16, 12, 16, 12)
+            background = roundedPanel(Color.WHITE, 14, Color.rgb(155, 180, 185))
         }
         val types = listOf("همه دسته‌ها") + calendarEvents.map { it.type }.distinct()
         val filter = Spinner(this).apply {
@@ -783,12 +833,18 @@ class MainActivity : android.app.Activity() {
         navigation.addView(previous, LinearLayout.LayoutParams(0,-2,1f))
         navigation.addView(monthTitle, LinearLayout.LayoutParams(0,-2,2f))
         navigation.addView(next, LinearLayout.LayoutParams(0,-2,1f))
-        val grid = android.widget.GridLayout(this).apply { columnCount = 7; useDefaultMargins = true }
+        val grid = android.widget.GridLayout(this).apply {
+            columnCount = 7; useDefaultMargins = false
+            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
+            setPadding(2, 4, 2, 4)
+        }
         val legend = TextView(this).apply {
             text = "روزهای دارای مناسبت با علامت ★ مشخص شده‌اند. با انتخاب هر روز، جزئیات آن را ببین."
             textSize = 12f; setTextColor(Color.DKGRAY); setPadding(4,8,4,8)
         }
-        panel.addView(navigation); panel.addView(legend); panel.addView(grid)
+        panel.addView(navigation)
+        panel.addView(legend)
+        panel.addView(grid, LinearLayout.LayoutParams(-1, -2))
         val dialog = AlertDialog.Builder(this).setTitle("تقویم شمسی و مناسبت‌ها")
             .setView(ScrollView(this).apply { addView(panel) })
             .setPositiveButton("بستن", null).create()
@@ -797,11 +853,12 @@ class MainActivity : android.app.Activity() {
             monthTitle.text = "${jalaliMonths[shownMonth - 1]} $shownYear"
             listOf("ش","ی","د","س","چ","پ","ج").forEach { label ->
                 val cell = TextView(this).apply {
-                    text = label; gravity = Gravity.CENTER; textSize = 13f
+                    text = label; gravity = Gravity.CENTER; textSize = 14f
+                    includeFontPadding = true
                     typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(32,75,92))
                 }
                 grid.addView(cell, android.widget.GridLayout.LayoutParams().apply {
-                    width = 0; height = 42; columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
+                    width = 0; height = 48; columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
                 })
             }
             val first = findGregorianDate(shownYear, shownMonth, 1)
@@ -814,22 +871,23 @@ class MainActivity : android.app.Activity() {
                 else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
             repeat(offset) {
                 grid.addView(TextView(this), android.widget.GridLayout.LayoutParams().apply {
-                    width=0; height=48; columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
+                    width=0; height=56; columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
                 })
             }
             for (day in 1..days) {
                 val dayEvents = calendarEvents.filter { it.month == shownMonth && it.day == day }
                 val cell = TextView(this).apply {
                     val isToday = shownYear == todayYear && shownMonth == todayMonth && day == todayDay
-                    text = if (isToday) "● $day" else if (dayEvents.isEmpty()) day.toString() else "$day ★"
-                    gravity = Gravity.CENTER; textSize = 14f
-                    typeface = if (isToday) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    text = if (dayEvents.isEmpty()) day.toString() else "$day ★"
+                    gravity = Gravity.CENTER; textSize = 17f
+                    includeFontPadding = true; minHeight = 54
+                    typeface = Typeface.DEFAULT_BOLD
                     setTextColor(if (isToday) Color.WHITE else if (dayEvents.isEmpty()) Color.rgb(55,70,78) else Color.rgb(170,75,25))
                     background = roundedPanel(
                         if (isToday) Color.rgb(32, 105, 117) else if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255,239,214),
                         12
                     )
-                    setPadding(2,8,2,8)
+                    setPadding(2, 4, 2, 4)
                     setOnClickListener {
                         val detail = if (dayEvents.isEmpty()) "برای این روز مناسبتی در فهرست ثبت نشده است."
                             else dayEvents.joinToString("\n") { "• ${it.title} (${it.type})" }
@@ -951,13 +1009,13 @@ class MainActivity : android.app.Activity() {
             text = if (selectedReminderAt == null) "تنظیم یادآوری" else "تغییر زمان یادآوری"
             setOnClickListener {
                 val initial = Calendar.getInstance().apply { if (selectedReminderAt != null) timeInMillis = selectedReminderAt!! }
-                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                showJalaliDatePicker(initial.timeInMillis) { selectedDate ->
                     TimePickerDialog(this@MainActivity, { _, hour, minute ->
-                        val chosen = Calendar.getInstance().apply { set(year, month, day, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
+                        val chosen = Calendar.getInstance().apply { timeInMillis = selectedDate; set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
                         if (chosen.timeInMillis <= System.currentTimeMillis()) Toast.makeText(this@MainActivity, "زمان باید در آینده باشد.", Toast.LENGTH_SHORT).show()
                         else { selectedReminderAt = chosen.timeInMillis; reminderButton.text = "یادآوری: " + persianDate(chosen.timeInMillis) }
                     }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), true).show()
-                }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
+                }
             }
         }
         val clearReminder = Button(this).apply { text = "حذف یادآوری"; setOnClickListener { selectedReminderAt = null; reminderButton.text = "تنظیم یادآوری" } }
