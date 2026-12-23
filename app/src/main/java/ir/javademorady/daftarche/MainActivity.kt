@@ -15,6 +15,8 @@ import android.graphics.Typeface
 import android.graphics.Color
 import java.util.Calendar
 
+private data class CalendarEvent(val date: String, val title: String, val type: String)
+
 private data class Note(
     val id: Long, val title: String, val body: String, val category: String,
     val tags: String, val createdAt: Long, val updatedAt: Long
@@ -160,6 +162,7 @@ class MainActivity : android.app.Activity() {
         dateFilters.addView(fromDateButton, LinearLayout.LayoutParams(0, -2, 1f))
         dateFilters.addView(toDateButton, LinearLayout.LayoutParams(0, -2, 1f))
         dateFilters.addView(clearDates, LinearLayout.LayoutParams(0, -2, 1f))
+        val events = Button(this).apply { text = "تقویم مناسبت‌های ملی و تاریخی"; setOnClickListener { showEventsCalendar() } }
         val add = Button(this).apply {
             text = "＋ یادداشت تازه"
             textSize = 16f; setTextColor(Color.WHITE)
@@ -178,6 +181,7 @@ class MainActivity : android.app.Activity() {
         root.addView(category, LinearLayout.LayoutParams(-1, 48))
         root.addView(searchMode, LinearLayout.LayoutParams(-1, 44))
         root.addView(dateFilters, LinearLayout.LayoutParams(-1, 48))
+        root.addView(events, LinearLayout.LayoutParams(-1, 48))
         root.addView(add, LinearLayout.LayoutParams(-1, 52))
         root.addView(countLabel)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -247,6 +251,74 @@ class MainActivity : android.app.Activity() {
         return "$weekday، $jd ${months[jm - 1]} $jy"
     }
 
+
+
+    private fun showEventsCalendar() {
+        val events = listOf(
+            CalendarEvent("۱ فروردین", "آغاز نوروز", "ملی"),
+            CalendarEvent("۱۲ فروردین", "روز جمهوری اسلامی ایران", "ملی"),
+            CalendarEvent("۱۳ فروردین", "روز طبیعت", "ملی"),
+            CalendarEvent("۲۰ فروردین", "روز ملی فناوری هسته‌ای", "ملی"),
+            CalendarEvent("۱ اردیبهشت", "روز بزرگداشت سعدی", "ادبی و تاریخی"),
+            CalendarEvent("۱۰ اردیبهشت", "روز ملی خلیج فارس", "ملی"),
+            CalendarEvent("۲۵ اردیبهشت", "روز بزرگداشت فردوسی", "ادبی و تاریخی"),
+            CalendarEvent("۱۴ خرداد", "رحلت امام خمینی (ره)", "تاریخی"),
+            CalendarEvent("۱۵ خرداد", "قیام ۱۵ خرداد", "تاریخی"),
+            CalendarEvent("۱۴ تیر", "روز قلم", "فرهنگی"),
+            CalendarEvent("۲۸ مرداد", "روز بزرگداشت ابوعلی سینا و روز پزشک", "ملی و تاریخی"),
+            CalendarEvent("۲۷ شهریور", "روز شعر و ادب فارسی", "فرهنگی"),
+            CalendarEvent("۱ مهر", "آغاز سال تحصیلی", "ملی"),
+            CalendarEvent("۲۰ مهر", "روز بزرگداشت حافظ", "ادبی و تاریخی"),
+            CalendarEvent("۱۳ آبان", "روز دانش‌آموز", "ملی و تاریخی"),
+            CalendarEvent("۲۴ آبان", "روز کتاب و کتاب‌خوانی", "فرهنگی"),
+            CalendarEvent("۱۶ آذر", "روز دانشجو", "ملی و تاریخی"),
+            CalendarEvent("۵ اسفند", "روز مهندس", "ملی"),
+            CalendarEvent("۱۵ اسفند", "روز درختکاری", "ملی"),
+            CalendarEvent("۲۹ اسفند", "روز ملی شدن صنعت نفت ایران", "ملی و تاریخی")
+        )
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16, 8, 16, 8) }
+        val searchEvents = EditText(this).apply { hint = "جستجو در نام، تاریخ یا نوع مناسبت…" }
+        val filter = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("همه مناسبت‌ها", "ملی", "تاریخی", "ادبی و تاریخی", "فرهنگی", "ملی و تاریخی"))
+        }
+        val resultList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(resultList) }
+        panel.addView(searchEvents)
+        panel.addView(filter)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 500))
+        fun render() {
+            resultList.removeAllViews()
+            val q = searchEvents.text.toString().trim().replace('ي','ی').replace('ك','ک')
+            val type = filter.selectedItem?.toString() ?: "همه مناسبت‌ها"
+            val found = events.filter {
+                (type == "همه مناسبت‌ها" || it.type == type) &&
+                (q.isBlank() || it.title.replace('ي','ی').replace('ك','ک').contains(q, true) ||
+                    it.date.contains(q, true) || it.type.contains(q, true))
+            }
+            if (found.isEmpty()) resultList.addView(TextView(this).apply {
+                text = "مناسبتی پیدا نشد."; gravity = Gravity.CENTER; setPadding(12, 24, 12, 24)
+            })
+            found.forEach { e ->
+                resultList.addView(TextView(this).apply {
+                    text = "\${e.date}  •  \${e.type}\\n\${e.title}"
+                    textSize = 15f; setTextColor(Color.rgb(32,75,92))
+                    setPadding(14, 14, 14, 14); setBackgroundColor(Color.WHITE)
+                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            }
+        }
+        searchEvents.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        filter.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
+        AlertDialog.Builder(this).setTitle("تقویم مناسبت‌ها").setView(panel).setPositiveButton("بستن", null).show()
+        render()
+    }
 
     private fun highlightSearch(view: TextView, source: String, query: String) {
         if (query.isBlank()) return
