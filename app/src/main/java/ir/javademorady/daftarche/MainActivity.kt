@@ -884,7 +884,7 @@ class MainActivity : android.app.Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             setPadding(8, 8, 8, 8)
-            addView(panel, ScrollView.LayoutParams(-1, -2))
+            addView(panel)
         }
         val dialog = AlertDialog.Builder(this).setTitle("تقویم شمسی و مناسبت‌ها")
             .setView(scroll)
