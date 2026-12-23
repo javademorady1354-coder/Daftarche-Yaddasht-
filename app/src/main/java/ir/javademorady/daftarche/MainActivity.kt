@@ -335,7 +335,7 @@ class MainActivity : android.app.Activity() {
             val first = findGregorianDate(shownYear, shownMonth, 1)
             if (first == null) { Toast.makeText(this, "تاریخ این ماه در دسترس نیست", Toast.LENGTH_SHORT).show(); return }
             val firstCal = Calendar.getInstance().apply { timeInMillis = first }
-            val offset = (firstCal.get(Calendar.DAY_OF_WEEK) + 1) % 7
+            val offset = firstCal.get(Calendar.DAY_OF_WEEK) % 7
             val nextMonth = if (shownMonth == 12) findGregorianDate(shownYear + 1,1,1)
                 else findGregorianDate(shownYear,shownMonth + 1,1)
             val days = if (nextMonth != null) ((nextMonth - first) / 86400000L).toInt()
