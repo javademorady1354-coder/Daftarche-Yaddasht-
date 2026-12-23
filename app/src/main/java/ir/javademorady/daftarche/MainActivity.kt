@@ -870,7 +870,9 @@ class MainActivity : android.app.Activity() {
         navigation.addView(monthTitle, LinearLayout.LayoutParams(0,-2,2f))
         navigation.addView(next, LinearLayout.LayoutParams(0,-2,1f))
         val grid = android.widget.GridLayout(this).apply {
-            columnCount = 7; useDefaultMargins = false
+            columnCount = 7
+            rowCount = 7
+            useDefaultMargins = false
             alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
             setPadding(2, 4, 2, 4)
         }
@@ -896,57 +898,73 @@ class MainActivity : android.app.Activity() {
             )
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
         }
+        fun addCalendarCell(view: View, row: Int, column: Int, height: Int) {
+            val params = android.widget.GridLayout.LayoutParams(
+                android.widget.GridLayout.spec(row),
+                android.widget.GridLayout.spec(column, 1f)
+            ).apply {
+                width = 0
+                this.height = (height * resources.displayMetrics.density).toInt()
+                setMargins(2, 2, 2, 2)
+            }
+            grid.addView(view, params)
+        }
         fun renderMonth() {
             grid.removeAllViews()
             monthTitle.text = "${jalaliMonths[shownMonth - 1]} $shownYear"
-            listOf("ش","ی","د","س","چ","پ","ج").forEach { label ->
+            listOf("ش","ی","د","س","چ","پ","ج").forEachIndexed { column, label ->
                 val cell = TextView(this).apply {
-                    text = label; gravity = Gravity.CENTER; textSize = 14f
+                    text = label
+                    gravity = Gravity.CENTER
+                    textSize = 15f
                     includeFontPadding = true
-                    typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(32,75,92))
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    background = roundedPanel(Color.rgb(32, 75, 92), 10)
+                    setPadding(2, 4, 2, 4)
                 }
-                grid.addView(cell, android.widget.GridLayout.LayoutParams().apply {
-                    width = 0; height = 48; columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
-                })
+                addCalendarCell(cell, 0, column, 42)
             }
             val first = findGregorianDate(shownYear, shownMonth, 1)
-            if (first == null) { Toast.makeText(this, "تاریخ این ماه در دسترس نیست", Toast.LENGTH_SHORT).show(); return }
+            if (first == null) {
+                Toast.makeText(this, "تاریخ این ماه در دسترس نیست", Toast.LENGTH_SHORT).show()
+                return
+            }
             val firstCal = Calendar.getInstance().apply { timeInMillis = first }
             val offset = firstCal.get(Calendar.DAY_OF_WEEK) % 7
-            val nextMonth = if (shownMonth == 12) findGregorianDate(shownYear + 1,1,1)
-                else findGregorianDate(shownYear,shownMonth + 1,1)
+            val nextMonth = if (shownMonth == 12) findGregorianDate(shownYear + 1, 1, 1)
+                else findGregorianDate(shownYear, shownMonth + 1, 1)
             val days = if (nextMonth != null) ((nextMonth - first) / 86400000L).toInt()
                 else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
-            repeat(offset) {
-                grid.addView(TextView(this), android.widget.GridLayout.LayoutParams().apply {
-                    width=0; height=56; columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
-                })
-            }
             for (day in 1..days) {
+                val position = offset + day - 1
+                val row = 1 + position / 7
+                val column = position % 7
                 val dayEvents = calendarEvents.filter { it.month == shownMonth && it.day == day }
                 val cell = TextView(this).apply {
                     val isToday = shownYear == todayYear && shownMonth == todayMonth && day == todayDay
                     text = if (dayEvents.isEmpty()) day.toString() else "$day ★"
-                    gravity = Gravity.CENTER; textSize = 17f
-                    includeFontPadding = true; minHeight = 54
+                    gravity = Gravity.CENTER
+                    textSize = 16f
+                    includeFontPadding = true
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(if (isToday) Color.WHITE else if (dayEvents.isEmpty()) Color.rgb(55,70,78) else Color.rgb(170,75,25))
+                    setTextColor(if (isToday) Color.WHITE else if (dayEvents.isEmpty()) Color.rgb(55, 70, 78) else Color.rgb(170, 75, 25))
                     background = roundedPanel(
-                        if (isToday) Color.rgb(32, 105, 117) else if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255,239,214),
-                        12
+                        if (isToday) Color.rgb(32, 105, 117) else if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255, 239, 214),
+                        10
                     )
-                    setPadding(2, 4, 2, 4)
+                    setPadding(1, 4, 1, 4)
                     setOnClickListener {
                         val detail = if (dayEvents.isEmpty()) "برای این روز مناسبتی در فهرست ثبت نشده است."
                             else dayEvents.joinToString("\n") { "• ${it.title} (${it.type})" }
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("$day ${jalaliMonths[shownMonth - 1]} $shownYear")
-                            .setMessage(detail).setPositiveButton("بستن", null).show()
+                            .setMessage(detail)
+                            .setPositiveButton("بستن", null)
+                            .show()
                     }
                 }
-                grid.addView(cell, android.widget.GridLayout.LayoutParams().apply {
-                    width=0; height=48; columnSpec=android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
-                })
+                addCalendarCell(cell, row, column, 52)
             }
         }
         previous.setOnClickListener { if (shownMonth == 1) { shownMonth=12; shownYear-- } else shownMonth--; renderMonth() }
