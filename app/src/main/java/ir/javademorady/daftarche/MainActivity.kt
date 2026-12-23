@@ -856,75 +856,92 @@ class MainActivity : android.app.Activity() {
         val todayDay = nowText.getOrNull(0)?.toIntOrNull() ?: -1
         val todayMonth = jalaliMonths.indexOf(nowText.getOrNull(1)) + 1
         val todayYear = nowText.getOrNull(2)?.toIntOrNull() ?: 1405
-        var shownMonth = (jalaliMonths.indexOf(nowText.getOrNull(1)) + 1).coerceIn(1, 12)
-        var shownYear = nowText.getOrNull(2)?.toIntOrNull() ?: 1405
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 8, 12, 8) }
-        val navigation = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+        var shownMonth = todayMonth.coerceIn(1, 12)
+        var shownYear = todayYear
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 8, 12, 8)
+        }
+        val navigation = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
         val previous = Button(this).apply { text = "ماه قبل" }
         val next = Button(this).apply { text = "ماه بعد" }
         val monthTitle = TextView(this).apply {
-            gravity = Gravity.CENTER; textSize = 18f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(32,75,92))
+            gravity = Gravity.CENTER
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(32, 75, 92))
         }
-        navigation.addView(previous, LinearLayout.LayoutParams(0,-2,1f))
-        navigation.addView(monthTitle, LinearLayout.LayoutParams(0,-2,2f))
-        navigation.addView(next, LinearLayout.LayoutParams(0,-2,1f))
-        val grid = android.widget.GridLayout(this).apply {
-            columnCount = 7
-            rowCount = 7
-            useDefaultMargins = false
-            alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS
-            setPadding(2, 4, 2, 4)
-        }
+        navigation.addView(previous, LinearLayout.LayoutParams(0, -2, 1f))
+        navigation.addView(monthTitle, LinearLayout.LayoutParams(0, -2, 2f))
+        navigation.addView(next, LinearLayout.LayoutParams(0, -2, 1f))
+
         val legend = TextView(this).apply {
             text = "روزهای دارای مناسبت با علامت ★ مشخص شده‌اند. با انتخاب هر روز، جزئیات آن را ببین."
-            textSize = 12f; setTextColor(Color.DKGRAY); setPadding(4,8,4,8)
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(4, 8, 4, 8)
+        }
+        val calendarRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
         panel.addView(navigation)
         panel.addView(legend)
-        panel.addView(grid, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(calendarRows, LinearLayout.LayoutParams(-1, -2))
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             setPadding(8, 8, 8, 8)
             addView(panel)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("تقویم شمسی و مناسبت‌ها")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("تقویم شمسی و مناسبت‌ها")
             .setView(scroll)
-            .setPositiveButton("بستن", null).create()
-        dialog.setOnShowListener {
-            dialog.window?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
-            )
-            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
-        }
-        fun addCalendarCell(view: View, row: Int, column: Int, height: Int) {
-            val params = android.widget.GridLayout.LayoutParams(
-                android.widget.GridLayout.spec(row),
-                android.widget.GridLayout.spec(column, 1f)
-            ).apply {
-                width = 0
-                this.height = (height * resources.displayMetrics.density).toInt()
-                setMargins(2, 2, 2, 2)
-            }
-            grid.addView(view, params)
-        }
-        fun renderMonth() {
-            grid.removeAllViews()
-            monthTitle.text = "${jalaliMonths[shownMonth - 1]} $shownYear"
-            listOf("ش","ی","د","س","چ","پ","ج").forEachIndexed { column, label ->
-                val cell = TextView(this).apply {
-                    text = label
-                    gravity = Gravity.CENTER
-                    textSize = 15f
-                    includeFontPadding = true
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.WHITE)
-                    background = roundedPanel(Color.rgb(32, 75, 92), 10)
-                    setPadding(2, 4, 2, 4)
+            .setPositiveButton("بستن", null)
+            .create()
+
+        fun makeCell(label: String, height: Int, backgroundColor: Int, textColor: Int, bold: Boolean = true): TextView {
+            return TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 15f
+                includeFontPadding = true
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+                setTextColor(textColor)
+                background = roundedPanel(backgroundColor, 10)
+                setPadding(1, 4, 1, 4)
+                layoutParams = LinearLayout.LayoutParams(0, (height * resources.displayMetrics.density).toInt(), 1f).apply {
+                    setMargins(2, 2, 2, 2)
                 }
-                addCalendarCell(cell, 0, column, 42)
             }
+        }
+
+        fun addWeekRow(cells: List<View>) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                weightSum = 7f
+            }
+            cells.forEach { cell ->
+                if (cell.layoutParams == null) {
+                    cell.layoutParams = LinearLayout.LayoutParams(0, (48 * resources.displayMetrics.density).toInt(), 1f)
+                }
+                row.addView(cell)
+            }
+            calendarRows.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        fun renderMonth() {
+            calendarRows.removeAllViews()
+            monthTitle.text = "${jalaliMonths[shownMonth - 1]} $shownYear"
+
+            addWeekRow(listOf("ش", "ی", "د", "س", "چ", "پ", "ج").map {
+                makeCell(it, 42, Color.rgb(32, 75, 92), Color.WHITE)
+            })
+
             val first = findGregorianDate(shownYear, shownMonth, 1)
             if (first == null) {
                 Toast.makeText(this, "تاریخ این ماه در دسترس نیست", Toast.LENGTH_SHORT).show()
@@ -934,42 +951,63 @@ class MainActivity : android.app.Activity() {
             val offset = firstCal.get(Calendar.DAY_OF_WEEK) % 7
             val nextMonth = if (shownMonth == 12) findGregorianDate(shownYear + 1, 1, 1)
                 else findGregorianDate(shownYear, shownMonth + 1, 1)
-            val days = if (nextMonth != null) ((nextMonth - first) / 86400000L).toInt()
-                else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
-            for (day in 1..days) {
-                val position = offset + day - 1
-                val row = 1 + position / 7
-                val column = position % 7
-                val dayEvents = calendarEvents.filter { it.month == shownMonth && it.day == day }
-                val cell = TextView(this).apply {
-                    val isToday = shownYear == todayYear && shownMonth == todayMonth && day == todayDay
-                    text = if (dayEvents.isEmpty()) day.toString() else "$day ★"
-                    gravity = Gravity.CENTER
-                    textSize = 16f
-                    includeFontPadding = true
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(if (isToday) Color.WHITE else if (dayEvents.isEmpty()) Color.rgb(55, 70, 78) else Color.rgb(170, 75, 25))
-                    background = roundedPanel(
-                        if (isToday) Color.rgb(32, 105, 117) else if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255, 239, 214),
-                        10
-                    )
-                    setPadding(1, 4, 1, 4)
-                    setOnClickListener {
-                        val detail = if (dayEvents.isEmpty()) "برای این روز مناسبتی در فهرست ثبت نشده است."
-                            else dayEvents.joinToString("\n") { "• ${it.title} (${it.type})" }
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("$day ${jalaliMonths[shownMonth - 1]} $shownYear")
-                            .setMessage(detail)
-                            .setPositiveButton("بستن", null)
-                            .show()
+            val days = if (nextMonth != null) {
+                val nextCal = Calendar.getInstance().apply { timeInMillis = nextMonth }
+                val firstDayCal = Calendar.getInstance().apply { timeInMillis = first }
+                ((nextCal.get(Calendar.YEAR) - firstDayCal.get(Calendar.YEAR)) * 12 +
+                    (nextCal.get(Calendar.MONTH) - firstDayCal.get(Calendar.MONTH))).let {
+                    val millis = nextMonth - first
+                    if (it == 1) (millis / 86400000L).toInt().coerceIn(28, 31)
+                    else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
+                }
+            } else if (shownMonth <= 6) 31 else if (shownMonth <= 11) 30 else 29
+
+            val totalCells = 42
+            for (week in 0 until 6) {
+                val cells = (0 until 7).map { column ->
+                    val day = week * 7 + column - offset + 1
+                    if (day !in 1..days) {
+                        makeCell("", 52, Color.WHITE, Color.DKGRAY, false)
+                    } else {
+                        val dayEvents = calendarEvents.filter { it.month == shownMonth && it.day == day }
+                        val isToday = shownYear == todayYear && shownMonth == todayMonth && day == todayDay
+                        makeCell(
+                            if (dayEvents.isEmpty()) day.toString() else "$day ★",
+                            52,
+                            if (isToday) Color.rgb(32, 105, 117) else if (dayEvents.isEmpty()) Color.WHITE else Color.rgb(255, 239, 214),
+                            if (isToday) Color.WHITE else if (dayEvents.isEmpty()) Color.rgb(55, 70, 78) else Color.rgb(170, 75, 25)
+                        ).apply {
+                            setOnClickListener {
+                                val detail = if (dayEvents.isEmpty()) "برای این روز مناسبتی در فهرست ثبت نشده است."
+                                    else dayEvents.joinToString("\n") { "• ${it.title} (${it.type})" }
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("$day ${jalaliMonths[shownMonth - 1]} $shownYear")
+                                    .setMessage(detail)
+                                    .setPositiveButton("بستن", null)
+                                    .show()
+                            }
+                        }
                     }
                 }
-                addCalendarCell(cell, row, column, 52)
+                addWeekRow(cells)
             }
         }
-        previous.setOnClickListener { if (shownMonth == 1) { shownMonth=12; shownYear-- } else shownMonth--; renderMonth() }
-        next.setOnClickListener { if (shownMonth == 12) { shownMonth=1; shownYear++ } else shownMonth++; renderMonth() }
-        renderMonth(); dialog.show()
+
+        previous.setOnClickListener {
+            if (shownMonth == 1) { shownMonth = 12; shownYear-- } else shownMonth--
+            renderMonth()
+        }
+        next.setOnClickListener {
+            if (shownMonth == 12) { shownMonth = 1; shownYear++ } else shownMonth++
+            renderMonth()
+        }
+        renderMonth()
+        dialog.show()
+        dialog.window?.setLayout(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.MATCH_PARENT
+        )
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
     }
 
     private fun highlightSearch(view: TextView, source: String, query: String) {
