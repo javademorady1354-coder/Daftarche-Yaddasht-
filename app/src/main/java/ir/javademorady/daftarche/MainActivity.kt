@@ -322,7 +322,7 @@ class MainActivity : android.app.Activity() {
             .setPositiveButton("بستن", null).create()
         fun renderMonth() {
             grid.removeAllViews()
-            monthTitle.text = "§{jalaliMonths[shownMonth - 1]} $shownYear"
+            monthTitle.text = "${jalaliMonths[shownMonth - 1]} $shownYear"
             listOf("ش","ی","د","س","چ","پ","ج").forEach { label ->
                 val cell = TextView(this).apply {
                     text = label; gravity = Gravity.CENTER; textSize = 13f
@@ -355,9 +355,9 @@ class MainActivity : android.app.Activity() {
                     setPadding(2,8,2,8)
                     setOnClickListener {
                         val detail = if (dayEvents.isEmpty()) "برای این روز مناسبتی در فهرست ثبت نشده است."
-                            else dayEvents.joinToString("\n") { "• §{it.title} (§{it.type})" }
+                            else dayEvents.joinToString("\n") { "• ${it.title} (${it.type})" }
                         AlertDialog.Builder(this@MainActivity)
-                            .setTitle("$day §{jalaliMonths[shownMonth - 1]} $shownYear")
+                            .setTitle("$day ${jalaliMonths[shownMonth - 1]} $shownYear")
                             .setMessage(detail).setPositiveButton("بستن", null).show()
                     }
                 }
