@@ -19,18 +19,18 @@ private data class CalendarEvent(val month: Int, val day: Int, val title: String
 
 private data class Note(
     val id: Long, val title: String, val body: String, val category: String,
-    val tags: String, val createdAt: Long, val updatedAt: Long
+    val tags: String, val createdAt: Long, val updatedAt: Long, val locked: Boolean
 )
 
-private data class Thought(val id: Long, val title: String, val body: String, val category: String, val createdAt: Long, val updatedAt: Long)
+private data class Thought(val id: Long, val title: String, val body: String, val category: String, val createdAt: Long, val updatedAt: Long, val locked: Boolean)
 
 private class NotesDb(context: android.content.Context) :
-    SQLiteOpenHelper(context, "daftarche.db", null, 2) {
+    SQLiteOpenHelper(context, "daftarche.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE notes(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL, body TEXT NOT NULL, category TEXT NOT NULL,
-            tags TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            tags TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, locked INTEGER NOT NULL DEFAULT 0
         )""")
         createThoughtsTable(db)
     }
@@ -38,11 +38,15 @@ private class NotesDb(context: android.content.Context) :
         db.execSQL("""CREATE TABLE IF NOT EXISTS thoughts(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL, body TEXT NOT NULL, category TEXT NOT NULL,
-            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, locked INTEGER NOT NULL DEFAULT 0
         )""")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createThoughtsTable(db)
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE thoughts ADD COLUMN locked INTEGER NOT NULL DEFAULT 0")
+        }
     }
     fun save(id: Long?, title: String, body: String, category: String, tags: String) {
         val now = System.currentTimeMillis()
@@ -54,7 +58,8 @@ private class NotesDb(context: android.content.Context) :
         if (id == null) writableDatabase.insert("notes", null, values)
         else writableDatabase.update("notes", values, "id=?", arrayOf(id.toString()))
     }
-    fun delete(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
+    fun delete(id: Long) { writableDatabase.delete("notes", "id=? AND locked=0", arrayOf(id.toString())) }
+    fun setNoteLocked(id: Long, locked: Boolean) { writableDatabase.execSQL("UPDATE notes SET locked=? WHERE id=?", arrayOf(if (locked) 1 else 0, id)) }
     fun saveThought(id: Long?, title: String, body: String, category: String) {
         val now = System.currentTimeMillis()
         val values = ContentValues().apply {
@@ -65,7 +70,8 @@ private class NotesDb(context: android.content.Context) :
         if (id == null) writableDatabase.insert("thoughts", null, values)
         else writableDatabase.update("thoughts", values, "id=?", arrayOf(id.toString()))
     }
-    fun deleteThought(id: Long) { writableDatabase.delete("thoughts", "id=?", arrayOf(id.toString())) }
+    fun deleteThought(id: Long) { writableDatabase.delete("thoughts", "id=? AND locked=0", arrayOf(id.toString())) }
+    fun setThoughtLocked(id: Long, locked: Boolean) { writableDatabase.execSQL("UPDATE thoughts SET locked=? WHERE id=?", arrayOf(if (locked) 1 else 0, id)) }
     fun allThoughts(query: String = "", category: String = "همه"): List<Thought> {
         val out = mutableListOf<Thought>()
         val sql = StringBuilder("SELECT * FROM thoughts WHERE 1=1")
@@ -79,7 +85,7 @@ private class NotesDb(context: android.content.Context) :
         sql.append(" ORDER BY updated_at DESC")
         readableDatabase.rawQuery(sql.toString(), args.toTypedArray()).use { c ->
             while (c.moveToNext()) out.add(Thought(c.getLong(0), c.getString(1), c.getString(2),
-                c.getString(3), c.getLong(4), c.getLong(5)))
+                c.getString(3), c.getLong(4), c.getLong(5), c.getInt(6) == 1))
         }
         return out
     }
@@ -108,7 +114,7 @@ private class NotesDb(context: android.content.Context) :
         readableDatabase.rawQuery(sql.toString(), args.toTypedArray()).use { c ->
             while (c.moveToNext()) out.add(Note(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4), c.getLong(5), c.getLong(6)
+                c.getString(4), c.getLong(5), c.getLong(6), c.getInt(7) == 1
             ))
         }
         return out
@@ -284,12 +290,28 @@ class MainActivity : android.app.Activity() {
                     text = "${thought.category}  •  ${persianDate(thought.updatedAt)}"
                     textSize = 11f; setTextColor(Color.GRAY)
                 })
-                card.setOnClickListener { editThought(thought); render() }
+                card.addView(TextView(this).apply {
+                    text = if (thought.locked) "🔒 قفل‌شده" else "برای گزینه‌های بیشتر لمس طولانی کن"
+                    textSize = 10f; setTextColor(Color.GRAY)
+                })
+                card.setOnClickListener {
+                    if (thought.locked) showLockedThought(thought) else editThought(thought)
+                    render()
+                }
                 card.setOnLongClickListener {
-                    AlertDialog.Builder(this).setTitle("حذف اندیشه")
-                        .setMessage("این نوشته حذف شود؟")
-                        .setNegativeButton("انصراف", null)
-                        .setPositiveButton("حذف") { _, _ -> db.deleteThought(thought.id); render() }.show()
+                    val options = if (thought.locked) arrayOf("بازکردن قفل", "مشاهده") else arrayOf("قفل‌کردن", "ویرایش", "حذف")
+                    AlertDialog.Builder(this).setTitle("مدیریت اندیشه").setItems(options) { _, which ->
+                        if (thought.locked) {
+                            if (which == 0) db.setThoughtLocked(thought.id, false) else showLockedThought(thought)
+                        } else when (which) {
+                            0 -> db.setThoughtLocked(thought.id, true)
+                            1 -> editThought(thought)
+                            2 -> AlertDialog.Builder(this).setTitle("حذف اندیشه").setMessage("این نوشته حذف شود؟")
+                                .setNegativeButton("انصراف", null)
+                                .setPositiveButton("حذف") { _, _ -> db.deleteThought(thought.id); render() }.show()
+                        }
+                        render()
+                    }.show()
                     true
                 }
                 results.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 9 })
@@ -307,6 +329,16 @@ class MainActivity : android.app.Activity() {
         }
         render()
         dialog.show()
+    }
+
+    private fun showLockedNote(note: Note) {
+        AlertDialog.Builder(this).setTitle("🔒 ${note.title.ifBlank { "یادداشت قفل‌شده" }}")
+            .setMessage(note.body).setPositiveButton("بستن", null).show()
+    }
+
+    private fun showLockedThought(thought: Thought) {
+        AlertDialog.Builder(this).setTitle("🔒 ${thought.title.ifBlank { "اندیشه قفل‌شده" }}")
+            .setMessage(thought.body).setPositiveButton("بستن", null).show()
     }
 
     private fun editThought(thought: Thought?) {
@@ -652,13 +684,25 @@ class MainActivity : android.app.Activity() {
                 textSize = 11f; setTextColor(Color.GRAY)
             }
             card.addView(title); card.addView(preview); card.addView(meta)
-            card.setOnClickListener { editNote(note) }
+            card.addView(TextView(this).apply {
+                text = if (note.locked) "🔒 قفل‌شده" else "برای گزینه‌های بیشتر لمس طولانی کن"
+                textSize = 10f; setTextColor(Color.GRAY)
+            })
+            card.setOnClickListener { if (note.locked) showLockedNote(note) else editNote(note) }
             card.setOnLongClickListener {
-                AlertDialog.Builder(this).setTitle("حذف یادداشت")
-                    .setMessage("این یادداشت حذف شود؟")
-                    .setNegativeButton("انصراف", null)
-                    .setPositiveButton("حذف") { _, _ -> db.delete(note.id); refresh() }
-                    .show()
+                val options = if (note.locked) arrayOf("بازکردن قفل", "مشاهده") else arrayOf("قفل‌کردن", "ویرایش", "حذف")
+                AlertDialog.Builder(this).setTitle("مدیریت یادداشت").setItems(options) { _, which ->
+                    if (note.locked) {
+                        if (which == 0) db.setNoteLocked(note.id, false) else showLockedNote(note)
+                    } else when (which) {
+                        0 -> db.setNoteLocked(note.id, true)
+                        1 -> editNote(note)
+                        2 -> AlertDialog.Builder(this).setTitle("حذف یادداشت").setMessage("این یادداشت حذف شود؟")
+                            .setNegativeButton("انصراف", null)
+                            .setPositiveButton("حذف") { _, _ -> db.delete(note.id); refresh() }.show()
+                    }
+                    refresh()
+                }.show()
                 true
             }
             list.addView(card)
