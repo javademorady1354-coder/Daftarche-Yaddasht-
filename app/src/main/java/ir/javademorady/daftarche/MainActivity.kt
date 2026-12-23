@@ -12,10 +12,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Typeface
 import android.graphics.Color
-import android.icu.util.PersianCalendar
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private data class Note(
     val id: Long, val title: String, val body: String, val category: String,
@@ -98,7 +94,7 @@ class MainActivity : android.app.Activity() {
         }
         search = EditText(this).apply {
             hint = "جستجو در عنوان، متن، موضوع و برچسب…"
-            textSize = 15f; singleLine = true
+            textSize = 15f; setSingleLine(true)
             setPadding(14, 8, 14, 8)
             setBackgroundColor(Color.WHITE)
         }
@@ -140,11 +136,37 @@ class MainActivity : android.app.Activity() {
     }
 
     private fun persianDate(time: Long): String {
-        val cal = PersianCalendar().apply { timeInMillis = time }
+        val cal = Calendar.getInstance().apply { timeInMillis = time }
+        val gy = cal.get(Calendar.YEAR)
+        val gm = cal.get(Calendar.MONTH) + 1
+        val gd = cal.get(Calendar.DAY_OF_MONTH)
+        val gDays = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
+        var jy = if (gy > 1600) 979 else 0
+        val baseYear = if (gy > 1600) gy - 1600 else gy - 621
+        val gy2 = if (gm > 2) gy + 1 else gy
+        var days = 365 * baseYear + (gy2 + 3) / 4 - (gy2 + 99) / 100 +
+            (gy2 + 399) / 400 - 80 + gd + gDays[gm - 1]
+        jy += 33 * (days / 12053).toInt()
+        days %= 12053
+        jy += 4 * (days / 1461).toInt()
+        days %= 1461
+        if (days > 365) {
+            jy += ((days - 1) / 365).toInt()
+            days = (days - 1) % 365
+        }
+        val jm: Int
+        val jd: Int
+        if (days < 186) {
+            jm = 1 + (days / 31).toInt()
+            jd = 1 + (days % 31).toInt()
+        } else {
+            jm = 7 + ((days - 186) / 30).toInt()
+            jd = 1 + ((days - 186) % 30).toInt()
+        }
         val months = arrayOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
         val weekdays = arrayOf("یکشنبه","دوشنبه","سه‌شنبه","چهارشنبه","پنجشنبه","جمعه","شنبه")
-        val dayOfWeek = cal.get(PersianCalendar.DAY_OF_WEEK) - 1
-        return "${weekdays[dayOfWeek.coerceIn(0,6)]}، ${cal.get(PersianCalendar.DAY_OF_MONTH)} ${months[cal.get(PersianCalendar.MONTH)]} ${cal.get(PersianCalendar.YEAR)}"
+        val weekday = weekdays[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        return "$weekday، $jd ${months[jm - 1]} $jy"
     }
 
     private fun refresh() {
