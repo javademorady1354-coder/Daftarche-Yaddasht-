@@ -890,7 +890,7 @@ class MainActivity : android.app.Activity() {
     private val gregorianMonths = listOf("ژانویه","فوریه","مارس","آوریل","مه","ژوئن","ژوئیه","اوت","سپتامبر","اکتبر","نوامبر","دسامبر")
 
     private fun hijriDate(year: Int, month: Int, day: Int = 1): android.icu.util.IslamicCalendar =
-        android.icu.util.IslamicCalendar(java.util.TimeZone.getDefault(),
+        android.icu.util.IslamicCalendar(android.icu.util.TimeZone.getDefault(),
             android.icu.util.ULocale("en@calendar=islamic-umalqura")).apply {
             clear()
             set(android.icu.util.Calendar.YEAR, year)
@@ -940,7 +940,7 @@ class MainActivity : android.app.Activity() {
         val jYear = jParts.getOrNull(2)?.toIntOrNull() ?: 1405
         val jMonth = (jalaliMonths.indexOf(jParts.getOrNull(1)) + 1).coerceIn(1,12)
         val jDay = jParts.getOrNull(0)?.toIntOrNull() ?: -1
-        val hToday = android.icu.util.IslamicCalendar(java.util.TimeZone.getDefault(),
+        val hToday = android.icu.util.IslamicCalendar(android.icu.util.TimeZone.getDefault(),
             android.icu.util.ULocale("en@calendar=islamic-umalqura")).apply { timeInMillis = now }
 
         var kind = "شمسی"
