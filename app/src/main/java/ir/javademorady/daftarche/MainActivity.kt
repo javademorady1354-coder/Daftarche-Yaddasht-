@@ -778,7 +778,7 @@ class MainActivity : android.app.Activity() {
                 android.icu.util.TimeZone.getDefault(),
                 android.icu.util.ULocale("en@calendar=islamic-umalqura")
             ).apply {
-                timeInMillis = scan.timeInMillis
+                timeInMillis = scan.timeInMillis - 24L * 60L * 60L * 1000L
             }
             val lunarMonth = lunar.get(android.icu.util.Calendar.MONTH)
             val lunarDay = lunar.get(android.icu.util.Calendar.DAY_OF_MONTH)
@@ -927,6 +927,9 @@ class MainActivity : android.app.Activity() {
             set(android.icu.util.Calendar.MONTH, month - 1)
             set(android.icu.util.Calendar.DAY_OF_MONTH, day)
             set(android.icu.util.Calendar.HOUR_OF_DAY, 12)
+            // The Umm al-Qura date was appearing one day ahead in this app.
+            // Apply the one-day correction consistently to displayed lunar dates.
+            add(android.icu.util.Calendar.DAY_OF_MONTH, -1)
         }
 
     private fun eventsForCalendar(kind: String, year: Int): List<CalendarEvent> = when (kind) {
@@ -1001,7 +1004,9 @@ class MainActivity : android.app.Activity() {
         val jMonth = (jalaliMonths.indexOf(jParts.getOrNull(1)) + 1).coerceIn(1,12)
         val jDay = jParts.getOrNull(0)?.toIntOrNull() ?: -1
         val hToday = android.icu.util.IslamicCalendar(android.icu.util.TimeZone.getDefault(),
-            android.icu.util.ULocale("en@calendar=islamic-umalqura")).apply { timeInMillis = now }
+            android.icu.util.ULocale("en@calendar=islamic-umalqura")).apply {
+            timeInMillis = now - 24L * 60L * 60L * 1000L
+        }
 
         var kind = "شمسی"
         var year = jYear
