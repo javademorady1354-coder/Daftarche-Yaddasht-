@@ -774,7 +774,10 @@ class MainActivity : android.app.Activity() {
             set(Calendar.MILLISECOND, 0)
         }
         repeat(410) {
-            val lunar = android.icu.util.IslamicCalendar().apply {
+            val lunar = android.icu.util.IslamicCalendar(
+                android.icu.util.TimeZone.getDefault(),
+                android.icu.util.ULocale("en@calendar=islamic-umalqura")
+            ).apply {
                 timeInMillis = scan.timeInMillis
             }
             val lunarMonth = lunar.get(android.icu.util.Calendar.MONTH)
