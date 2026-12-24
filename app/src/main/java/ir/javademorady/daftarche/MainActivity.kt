@@ -721,24 +721,42 @@ class MainActivity : android.app.Activity() {
     private val jalaliMonths = listOf("فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند")
     private val calendarEvents = listOf(
         CalendarEvent(1,1,"آغاز نوروز","ملی"),
+        CalendarEvent(1,6,"روز لباس اقوام ایران","فرهنگی"),
         CalendarEvent(1,12,"روز جمهوری اسلامی ایران","ملی"),
         CalendarEvent(1,13,"روز طبیعت","ملی"),
         CalendarEvent(1,20,"روز ملی فناوری هسته‌ای","ملی"),
-        CalendarEvent(2,1,"روز بزرگداشت سعدی","ادبی و تاریخی"),
+        CalendarEvent(2,1,"روز بزرگداشت سعدی و روز نثر فارسی","ادبی و تاریخی"),
         CalendarEvent(2,10,"روز ملی خلیج فارس","ملی"),
+        CalendarEvent(2,20,"روز جهانی صنایع دستی و روز ملی فرش","فرهنگی"),
+        CalendarEvent(2,21,"روز بزرگداشت مختومقلی فراغی","ادبی و تاریخی"),
         CalendarEvent(2,25,"روز بزرگداشت فردوسی","ادبی و تاریخی"),
+        CalendarEvent(2,27,"روز اقتدار دریایی ایران","ملی"),
         CalendarEvent(3,14,"رحلت امام خمینی (ره)","تاریخی"),
         CalendarEvent(3,15,"قیام ۱۵ خرداد","تاریخی"),
+        CalendarEvent(3,20,"روز شهدای اقتدار و اتحاد ملی ایران","ملی و تاریخی"),
         CalendarEvent(4,14,"روز قلم","فرهنگی"),
+        CalendarEvent(4,22,"روز میلاد خوارزمی و روز فناوری اطلاعات","علمی و فرهنگی"),
+        CalendarEvent(5,5,"روز حمایت از بیماران نادر","سلامت"),
         CalendarEvent(5,28,"روز بزرگداشت ابوعلی سینا و روز پزشک","ملی و تاریخی"),
+        CalendarEvent(6,1,"روز پرچم","ملی"),
+        CalendarEvent(6,2,"روز بزرگداشت شهدای منا","تاریخی"),
+        CalendarEvent(6,4,"روز سرباز","ملی"),
         CalendarEvent(6,27,"روز شعر و ادب فارسی","فرهنگی"),
         CalendarEvent(7,1,"آغاز هفته دفاع مقدس","تاریخی"),
-        CalendarEvent(7,20,"روز بزرگداشت حافظ","ادبی و تاریخی"),
+        CalendarEvent(7,2,"روز لباس اقوام ایران (نوروز بزرگ)","فرهنگی"),
+        CalendarEvent(7,20,"روز بزرگداشت حافظ و روز ملی مدیریت بحران و بلایای طبیعی","ادبی و ملی"),
+        CalendarEvent(8,1,"روز بزرگداشت ابوالفضل بیهقی","ادبی و تاریخی"),
         CalendarEvent(8,13,"روز دانش‌آموز","ملی و تاریخی"),
+        CalendarEvent(8,18,"روز بزرگداشت علامه اقبال لاهوری","ادبی و تاریخی"),
         CalendarEvent(8,24,"روز کتاب و کتاب‌خوانی","فرهنگی"),
+        CalendarEvent(8,27,"روز ملی چوگان","فرهنگی و تاریخی"),
+        CalendarEvent(9,9,"روز ترویج زکات","فرهنگی"),
+        CalendarEvent(9,11,"سالروز شهادت میرزا کوچک‌خان جنگلی","تاریخی"),
         CalendarEvent(9,16,"روز دانشجو","ملی و تاریخی"),
         CalendarEvent(12,5,"روز مهندس","ملی"),
+        CalendarEvent(12,8,"روز حمایت از بیماران نادر","سلامت"),
         CalendarEvent(12,15,"روز درختکاری","ملی"),
+        CalendarEvent(12,16,"روز نهضت نرم‌افزاری، کرسی‌های نظریه‌پردازی و آزاداندیشی","علمی و فرهنگی"),
         CalendarEvent(12,29,"روز ملی شدن صنعت نفت ایران","ملی و تاریخی")
     )
 
@@ -754,18 +772,22 @@ class MainActivity : android.app.Activity() {
             val lunar = android.icu.util.IslamicCalendar().apply {
                 timeInMillis = scan.timeInMillis
             }
-            if (lunar.get(android.icu.util.Calendar.MONTH) == 6 &&
-                lunar.get(android.icu.util.Calendar.DAY_OF_MONTH) == 13) {
+            val lunarMonth = lunar.get(android.icu.util.Calendar.MONTH)
+            val lunarDay = lunar.get(android.icu.util.Calendar.DAY_OF_MONTH)
+            val occasionTitle = when {
+                lunarMonth == 6 && lunarDay == 1 -> "روز نهج‌البلاغه (اول رجب)"
+                lunarMonth == 6 && lunarDay == 10 -> "روز پسر؛ سالروز میلاد امام محمدتقی جوادالائمه علیه‌السلام"
+                lunarMonth == 6 && lunarDay == 13 -> "ولادت باسعادت حضرت علی علیه‌السلام (۱۳ رجب)"
+                lunarMonth == 8 && lunarDay == 1 -> "روز قرآن؛ آغاز ماه نزول قرآن"
+                else -> null
+            }
+            if (occasionTitle != null) {
                 val parts = persianDate(scan.timeInMillis)
                     .substringAfter("، ").trim().split(Regex("\\s+"))
                 val day = parts.getOrNull(0)?.toIntOrNull()
                 val month = jalaliMonths.indexOf(parts.getOrNull(1)) + 1
                 if (day != null && month in 1..12) {
-                    events.add(CalendarEvent(
-                        month, day,
-                        "ولادت باسعادت حضرت علی علیه‌السلام (۱۳ رجب)",
-                        "مذهبی"
-                    ))
+                    events.add(CalendarEvent(month, day, occasionTitle, "مذهبی و فرهنگی"))
                 }
             }
             scan.add(Calendar.DAY_OF_MONTH, 1)
@@ -919,16 +941,43 @@ class MainActivity : android.app.Activity() {
         )
         else -> listOf(
             CalendarEvent(1,1,"آغاز سال نو میلادی","بین‌المللی"),
+            CalendarEvent(1,4,"روز جهانی خط بریل","بین‌المللی"),
+            CalendarEvent(1,24,"روز جهانی آموزش","بین‌المللی"),
+            CalendarEvent(1,26,"روز جهانی انرژی پاک","محیط زیست"),
+            CalendarEvent(2,2,"روز جهانی تالاب‌ها","محیط زیست"),
+            CalendarEvent(2,11,"روز جهانی زنان و دختران در علم","علمی و فرهنگی"),
+            CalendarEvent(2,13,"روز جهانی رادیو","بین‌المللی"),
+            CalendarEvent(2,21,"روز جهانی زبان مادری","فرهنگی"),
+            CalendarEvent(3,3,"روز جهانی حیات وحش","محیط زیست"),
             CalendarEvent(3,8,"روز جهانی زنان","بین‌المللی"),
-            CalendarEvent(3,21,"روز جهانی نوروز","فرهنگی"),
+            CalendarEvent(3,21,"روز جهانی نوروز و روز جهانی جنگل‌ها","فرهنگی و محیط زیست"),
+            CalendarEvent(3,22,"روز جهانی آب","محیط زیست"),
+            CalendarEvent(3,23,"روز جهانی هواشناسی","علمی"),
+            CalendarEvent(4,7,"روز جهانی بهداشت","سلامت"),
             CalendarEvent(4,22,"روز زمین","محیط زیست"),
             CalendarEvent(5,1,"روز جهانی کارگر","بین‌المللی"),
+            CalendarEvent(5,3,"روز جهانی آزادی مطبوعات","فرهنگی"),
+            CalendarEvent(5,15,"روز جهانی خانواده","فرهنگی"),
+            CalendarEvent(5,22,"روز جهانی تنوع زیستی","محیط زیست"),
             CalendarEvent(6,5,"روز جهانی محیط زیست","محیط زیست"),
+            CalendarEvent(6,8,"روز جهانی اقیانوس‌ها","محیط زیست"),
+            CalendarEvent(6,20,"روز جهانی پناهندگان","بین‌المللی"),
+            CalendarEvent(7,11,"روز جهانی جمعیت","بین‌المللی"),
+            CalendarEvent(7,18,"روز جهانی نلسون ماندلا","بین‌المللی"),
+            CalendarEvent(7,30,"روز جهانی دوستی","فرهنگی"),
+            CalendarEvent(8,12,"روز جهانی جوانان","فرهنگی"),
+            CalendarEvent(9,8,"روز جهانی سوادآموزی","فرهنگی"),
             CalendarEvent(9,21,"روز جهانی صلح","بین‌المللی"),
             CalendarEvent(10,5,"روز جهانی معلم","فرهنگی"),
+            CalendarEvent(10,10,"روز جهانی سلامت روان","سلامت"),
+            CalendarEvent(10,16,"روز جهانی غذا","محیط زیست و سلامت"),
             CalendarEvent(10,24,"روز ملل متحد","بین‌المللی"),
             CalendarEvent(11,20,"روز جهانی کودک","فرهنگی"),
+            CalendarEvent(12,1,"روز جهانی ایدز","سلامت"),
+            CalendarEvent(12,3,"روز جهانی افراد دارای معلولیت","فرهنگی"),
+            CalendarEvent(12,5,"روز جهانی داوطلبان","بین‌المللی"),
             CalendarEvent(12,10,"روز جهانی حقوق بشر","بین‌المللی"),
+            CalendarEvent(12,18,"روز جهانی زبان عربی و روز جهانی مهاجران","فرهنگی"),
             CalendarEvent(12,25,"کریسمس","مناسبت فرهنگی")
         )
     }
